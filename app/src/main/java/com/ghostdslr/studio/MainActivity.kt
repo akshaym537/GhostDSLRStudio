@@ -203,7 +203,26 @@ class MainActivity : ComponentActivity() {
             }
             aiToolsGrid.addView(row)
         }
-        addAiToolRow("✨  AUTO COLOUR" to {
+        addAiToolRow("🌈  PHOTOCHROM" to {
+            val source = original
+            if (source == null) {
+                picker.launch("image/*")
+                toast("Pehle photo select karein, phir Photochrom apply karein")
+            } else {
+                try {
+                    val result = photochromBitmap(source)
+                    val previous = rendered
+                    rendered = result
+                    preview.setImageBitmap(result)
+                    if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+                    status.text = "Photochrom false-colour effect applied • Original preserved • Not real infrared capture"
+                } catch (error: OutOfMemoryError) {
+                    toast("Photo bahut badi hai. Chhoti image try karein.")
+                } catch (error: Exception) {
+                    toast("Photochrom failed: ${error.message ?: "processing error"}")
+                }
+            }
+        }, "✨  AUTO COLOUR" to {
             val source = original
             if (source == null) {
                 picker.launch("image/*")
@@ -709,6 +728,34 @@ class MainActivity : ComponentActivity() {
         preview.setImageBitmap(output)
         if (previous !== original && previous !== referencePhoto && previous !== output) previous?.recycle()
         status.text = "Reference colour + lighting matched • Original face/body geometry preserved • Pose/background/clothing unchanged (generative model pending)"
+    }
+
+    // Stylized Photochrom-inspired false-colour rendering.
+    // This is a software colour effect, not infrared sensing or X-ray imaging.
+    private fun photochromBitmap(source: Bitmap): Bitmap {
+        val width = source.width
+        val height = source.height
+        require(width > 0 && height > 0) { "Invalid image dimensions" }
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val inputRow = IntArray(width)
+        val outputRow = IntArray(width)
+        for (y in 0 until height) {
+            source.getPixels(inputRow, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                val pixel = inputRow[x]
+                val red = Color.red(pixel).toDouble()
+                val green = Color.green(pixel).toDouble()
+                val blue = Color.blue(pixel).toDouble()
+                val luma = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0
+                val warm = ((red - blue) / 255.0).coerceIn(-1.0, 1.0)
+                val r = (35.0 + 190.0 * luma + 22.0 * warm).toInt().coerceIn(0, 255)
+                val g = (18.0 + 125.0 * luma + 18.0 * (1.0 - kotlin.math.abs(warm))).toInt().coerceIn(0, 255)
+                val b = (52.0 + 155.0 * (1.0 - luma) + 18.0 * -warm).toInt().coerceIn(0, 255)
+                outputRow[x] = Color.argb(Color.alpha(pixel), r, g, b)
+            }
+            output.setPixels(outputRow, 0, width, 0, y, width, 1)
+        }
+        return output
     }
 
     // Automatic, deterministic photo correction. Uses luminance percentiles for exposure/contrast
