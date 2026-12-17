@@ -99,7 +99,7 @@ class CameraActivity : ComponentActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             setOnTouchListener { _, event ->
                 if (event.action == android.view.MotionEvent.ACTION_UP) {
-                    val point = meteringPointFactory.createPoint(event.x, event.y)
+                    val point = viewFinder.meteringPointFactory.createPoint(event.x, event.y)
                     val action = FocusMeteringAction.Builder(point)
                         .setAutoCancelDuration(3, TimeUnit.SECONDS).build()
                     camera?.cameraControl?.startFocusAndMetering(action)
