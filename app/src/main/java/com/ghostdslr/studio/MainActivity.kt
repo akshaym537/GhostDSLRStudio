@@ -52,9 +52,12 @@ class MainActivity : ComponentActivity() {
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
+                val previousOriginal = original
                 original = decodePhoto(uri)
+                if (previousOriginal !== rendered && previousOriginal !== referencePhoto) previousOriginal?.recycle()
                 if (original == null) error("Unsupported image")
                 resetValues()
+                syncSliders()
                 render()
                 status.text = "Photo loaded • Original preserved"
             } catch (_: Exception) {
@@ -66,7 +69,9 @@ class MainActivity : ComponentActivity() {
     private val referencePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
+                val previousReference = referencePhoto
                 referencePhoto = decodePhoto(uri)
+                if (previousReference !== original && previousReference !== rendered) previousReference?.recycle()
                 if (referencePhoto == null) error("Unsupported reference image")
                 status.text = "Reference photo loaded • Source photo remains unchanged"
             } catch (_: Exception) {
@@ -227,18 +232,22 @@ class MainActivity : ComponentActivity() {
 
     private fun reset() {
         resetValues()
+        syncSliders()
+        render()
+        status.text = "Adjustments reset"
+    }
+
+    private fun syncSliders() {
         sliders.forEach { (seek, minValue) ->
             val value = when (minValue) {
                 -60 -> exposure
                 50 -> contrast
-                0 -> if (seek.max == 180) saturation else 0
+                0 -> saturation
                 -40 -> warmth
                 else -> minValue
             }
             seek.progress = value - minValue
         }
-        render()
-        status.text = "Adjustments reset"
     }
 
     private fun resetValues() {
