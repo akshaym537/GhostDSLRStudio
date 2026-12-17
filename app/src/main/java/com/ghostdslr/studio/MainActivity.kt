@@ -128,9 +128,9 @@ class MainActivity : ComponentActivity() {
             }
         })
         content.addView(sliderRow("Exposure", -60, 60, 0) { exposure = it; render() })
-        root.addView(sliderRow("Contrast", 50, 160, 100) { contrast = it; render() })
-        root.addView(sliderRow("Saturation", 0, 180, 100) { saturation = it; render() })
-        root.addView(sliderRow("Warmth", -40, 40, 0) { warmth = it; render() })
+        content.addView(sliderRow("Contrast", 50, 160, 100) { contrast = it; render() })
+        content.addView(sliderRow("Saturation", 0, 180, 100) { saturation = it; render() })
+        content.addView(sliderRow("Warmth", -40, 40, 0) { warmth = it; render() })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(actionButton("Original") { showOriginal() }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(actionButton("Reset") { reset() }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -138,7 +138,6 @@ class MainActivity : ComponentActivity() {
         content.addView(actions)
         val scroll = ScrollView(this).apply { addView(content) }
         setContentView(scroll)
-        setContentView(root)
     }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
