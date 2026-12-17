@@ -25,6 +25,7 @@ dependencies {
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.camera:camera-view:1.4.2'
     implementation 'androidx.camera:camera-extensions:1.4.2'
-    // On-device ONNX inference; model execution stays on the phone.
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
+    // Bundled on-device person segmentation model for portrait subject masks.
+    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
 }
