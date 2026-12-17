@@ -136,6 +136,90 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(4), 0, dp(16))
         })
 
+        page.addView(TextView(this).apply {
+            text = "PRO CAMERA  •  AI CELL  •  PHOTO EDITOR"
+            textSize = 10f
+            letterSpacing = 0.18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(0, 200, 255))
+            setPadding(0, dp(8), 0, dp(16))
+        })
+
+        val dashboard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(16))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(8, 29, 48), Color.rgb(13, 17, 27), Color.rgb(4, 12, 22))
+            ).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(2), Color.rgb(0, 170, 245))
+            }
+        }
+        dashboard.addView(TextView(this).apply {
+            text = "♛  AKSHAY MANE  ♛"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(226, 239, 255))
+        })
+        dashboard.addView(TextView(this).apply {
+            text = "GHOST DSLR STUDIO"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.20f
+            setTextColor(Color.rgb(0, 200, 255))
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        dashboard.addView(TextView(this).apply {
+            text = "✦  CAPTURE  •  CREATE  •  REFINE  ✦"
+            textSize = 9f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 0, 0, dp(14))
+        })
+        dashboard.addView(actionButton("📷   OPEN DSLR CAMERA") {
+            startActivity(android.content.Intent(this, CameraActivity::class.java))
+        }.apply { textSize = 15f; isAllCaps = false })
+        page.addView(dashboard)
+
+        page.addView(sectionHeading("CAMERA MODES", "Choose your shooting style"))
+        val modeGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val modeRows = listOf(
+            listOf("📷" to "PHOTO", "🎛" to "PRO MODE", "👤" to "PORTRAIT"),
+            listOf("🌙" to "NIGHT", "◈" to "HDR", "🔍" to "MACRO"),
+            listOf("🎥" to "VIDEO", "✦" to "AI CELL", "✨" to "PHOTO EDIT")
+        )
+        modeRows.forEach { items ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            items.forEach { (symbol, label) ->
+                row.addView(dashboardTile(symbol, label) {
+                    when (label) {
+                        "PHOTO", "PRO MODE", "PORTRAIT", "NIGHT", "HDR", "MACRO", "VIDEO", "AI CELL" ->
+                            startActivity(android.content.Intent(this, CameraActivity::class.java))
+                        else -> picker.launch("image/*")
+                    }
+                }, LinearLayout.LayoutParams(0, dp(94), 1f).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                })
+            }
+            modeGrid.addView(row)
+        }
+        page.addView(modeGrid)
+
+        page.addView(sectionHeading("QUICK TOOLS", "Your studio shortcuts"))
+        val quickTools = TextView(this).apply {
+            text = "▣  RAW / DNG       ◷  TIMER       ▤  BURST       #  GRID\n\n⌖  LEVEL       ⚡  FLASH       WB  WHITE BALANCE"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(218, 237, 255))
+            setPadding(dp(12), dp(18), dp(12), dp(18))
+            background = panelBackground()
+        }
+        page.addView(quickTools)
+
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
@@ -337,12 +421,45 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    private fun dashboardTile(symbol: String, label: String, action: () -> Unit): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(23, 34, 49), Color.rgb(8, 14, 23))
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.rgb(0, 160, 230))
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = symbol
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(0, 205, 255))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                textSize = 10f
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(2), dp(4), dp(2), 0)
+            })
+            setOnClickListener { action() }
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun panelBackground() = android.graphics.drawable.GradientDrawable().apply {
-        setColor(Color.rgb(24, 28, 38))
+    private fun panelBackground() = android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.rgb(20, 31, 46), Color.rgb(7, 13, 22))
+    ).apply {
         cornerRadius = dp(16).toFloat()
-        setStroke(dp(1), Color.rgb(47, 54, 70))
+        setStroke(dp(1), Color.rgb(0, 145, 220))
     }
 
     private fun sectionHeading(title: String, subtitle: String): View {
@@ -368,6 +485,15 @@ class MainActivity : ComponentActivity() {
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.rgb(0, 112, 185), Color.rgb(8, 35, 59))
+        ).apply {
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), Color.rgb(0, 200, 255))
+        }
         setOnClickListener { action() }
     }
 
