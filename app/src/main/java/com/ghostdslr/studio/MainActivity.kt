@@ -227,7 +227,27 @@ class MainActivity : ComponentActivity() {
             toast("Photo select karke neeche AI Photo Edit prompt use karein")
         })
         addAiToolRow("🧍  PORTRAIT BLUR" to {
-            startActivity(android.content.Intent(this, CameraActivity::class.java).putExtra("open_mode", "PORTRAIT"))
+            val source = original
+            if (source == null) {
+                picker.launch("image/*")
+                toast("Pehle portrait photo select karein")
+            } else {
+                status.text = "AI portrait depth map running on this phone…"
+                SelfieSegmentationEngine.createPortraitBlur(
+                    source,
+                    onSuccess = { result ->
+                        val previous = rendered
+                        rendered = result
+                        preview.setImageBitmap(result)
+                        if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+                        status.text = "Portrait blur applied • Person kept sharp • Original photo preserved"
+                    },
+                    onFailure = { error ->
+                        status.text = "Portrait blur failed"
+                        toast("Portrait processing failed: ${error.message ?: "unknown error"}")
+                    }
+                )
+            }
         }, "🔍  4X SUPER ZOOM" to {
             toast("4X model download aur inference status neeche Super Zoom section mein hai")
         })
