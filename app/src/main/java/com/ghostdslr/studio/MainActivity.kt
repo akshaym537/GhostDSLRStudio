@@ -175,6 +175,14 @@ class MainActivity : ComponentActivity() {
         primaryActions.addView(editingFrame, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
         page.addView(primaryActions)
 
+        page.addView(actionButton("🧪  OPEN GHOST AI TEST LAB") {
+            startActivity(android.content.Intent(this, TestLabActivity::class.java))
+        }.apply {
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(58)
+        })
+
         val aiFrame = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(4), dp(10), dp(10))
