@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                     textSize = 13f
                     gravity = Gravity.CENTER
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    setTextColor(Color.rgb(0, 205, 255))
+                    setTextColor(Color.rgb(238, 190, 92))
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = subtitle
@@ -542,7 +542,7 @@ class MainActivity : ComponentActivity() {
         intArrayOf(Color.rgb(20, 31, 46), Color.rgb(7, 13, 22))
     ).apply {
         cornerRadius = dp(16).toFloat()
-        setStroke(dp(1), Color.rgb(0, 145, 220))
+        setStroke(dp(1), Color.rgb(212, 160, 55))
     }
 
     private fun sectionHeading(title: String, subtitle: String): View {
@@ -554,7 +554,7 @@ class MainActivity : ComponentActivity() {
             text = title
             textSize = 10f
             letterSpacing = 0.14f
-            setTextColor(Color.rgb(151, 174, 225))
+            setTextColor(Color.rgb(238, 190, 92))
         })
         wrap.addView(TextView(this).apply {
             text = subtitle
@@ -572,10 +572,10 @@ class MainActivity : ComponentActivity() {
         setTextColor(Color.WHITE)
         background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.rgb(0, 112, 185), Color.rgb(8, 35, 59))
+            intArrayOf(Color.rgb(135, 91, 24), Color.rgb(45, 32, 15))
         ).apply {
             cornerRadius = dp(12).toFloat()
-            setStroke(dp(1), Color.rgb(0, 200, 255))
+            setStroke(dp(1), Color.rgb(238, 190, 92))
         }
         setOnClickListener { action() }
     }
