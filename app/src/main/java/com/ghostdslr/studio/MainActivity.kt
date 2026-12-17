@@ -483,6 +483,8 @@ class MainActivity : ComponentActivity() {
                     preview.setImageBitmap(result)
                     if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
                     status.text = "Auto Colour applied • Exposure, contrast and colour balance adjusted • Original preserved"
+                } catch (error: OutOfMemoryError) {
+                    toast("Photo bahut badi hai. Chhoti image try karein.")
                 } catch (error: Exception) {
                     toast("Auto Colour failed: ${error.message ?: "processing error"}")
                 }
@@ -676,70 +678,82 @@ class MainActivity : ComponentActivity() {
 
     // Automatic, deterministic photo correction. Uses luminance percentiles for exposure/contrast
     // and restrained channel-mean correction for colour cast; it does not claim AI segmentation.
+    // Memory-efficient automatic correction. Processes one scanline at a time,
+    // avoiding full-image IntArray copies that can exceed Android's app heap.
     private fun autoColourBitmap(source: Bitmap): Bitmap {
         val width = source.width
         val height = source.height
-        val countLong = width.toLong() * height.toLong()
-        require(countLong in 1..Int.MAX_VALUE.toLong()) { "Image is too large" }
-        val count = countLong.toInt()
-        val pixels = IntArray(count)
-        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        require(width > 0 && height > 0) { "Invalid image dimensions" }
 
         val histogram = IntArray(256)
         val channelSums = DoubleArray(3)
-        val sampleStep = maxOf(1, count / 120000)
+        val sampleStep = maxOf(1, maxOf(width, height) / 1200)
+        val row = IntArray(width)
         var samples = 0
-        var i = 0
-        while (i < count) {
-            val c = pixels[i]
-            val r = Color.red(c)
-            val g = Color.green(c)
-            val b = Color.blue(c)
-            val y = ((0.2126 * r) + (0.7152 * g) + (0.0722 * b)).toInt().coerceIn(0, 255)
-            histogram[y]++
-            channelSums[0] += r
-            channelSums[1] += g
-            channelSums[2] += b
-            samples++
-            i += sampleStep
+
+        var y = 0
+        while (y < height) {
+            source.getPixels(row, 0, width, 0, y, width, 1)
+            var x = 0
+            while (x < width) {
+                val c = row[x]
+                val r = Color.red(c)
+                val g = Color.green(c)
+                val b = Color.blue(c)
+                val luminance = ((0.2126 * r) + (0.7152 * g) + (0.0722 * b))
+                    .toInt().coerceIn(0, 255)
+                histogram[luminance]++
+                channelSums[0] += r
+                channelSums[1] += g
+                channelSums[2] += b
+                samples++
+                x += sampleStep
+            }
+            y += sampleStep
         }
+
         fun percentile(target: Double): Int {
             val wanted = (samples * target).toInt().coerceAtLeast(1)
             var cumulative = 0
-            for (v in histogram.indices) {
-                cumulative += histogram[v]
-                if (cumulative >= wanted) return v
+            for (value in histogram.indices) {
+                cumulative += histogram[value]
+                if (cumulative >= wanted) return value
             }
             return 255
         }
+
         val low = percentile(0.02)
         val high = percentile(0.98).coerceAtLeast(low + 1)
         val means = DoubleArray(3) { channelSums[it] / samples.coerceAtLeast(1) }
         val neutral = means.average()
         val gains = DoubleArray(3) { channel ->
-            // Limit white-balance correction so skin and scene colours remain natural.
             (neutral / means[channel].coerceAtLeast(1.0)).coerceIn(0.92, 1.08)
         }
-        val out = IntArray(count)
-        for (p in 0 until count) {
-            val c = pixels[p]
-            fun map(value: Int, gain: Double): Int {
-                val stretched = ((value - low).toDouble() * 255.0 / (high - low)).coerceIn(0.0, 255.0)
-                // Gentle S-curve; avoid crushing shadows or clipping highlights.
-                val x = stretched / 255.0
-                val curve = (x * x * (3.0 - 2.0 * x) * 0.12 + x * 0.88) * 255.0
-                return (curve * gain).toInt().coerceIn(0, 255)
+
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val outputRow = IntArray(width)
+        for (line in 0 until height) {
+            source.getPixels(row, 0, width, 0, line, width, 1)
+            for (x in 0 until width) {
+                val c = row[x]
+                fun map(value: Int, gain: Double): Int {
+                    val stretched = ((value - low).toDouble() * 255.0 / (high - low))
+                        .coerceIn(0.0, 255.0)
+                    val normalized = stretched / 255.0
+                    val curve = (normalized * normalized * (3.0 - 2.0 * normalized) * 0.12 +
+                        normalized * 0.88) * 255.0
+                    return (curve * gain).toInt().coerceIn(0, 255)
+                }
+                outputRow[x] = Color.argb(
+                    Color.alpha(c),
+                    map(Color.red(c), gains[0]),
+                    map(Color.green(c), gains[1]),
+                    map(Color.blue(c), gains[2])
+                )
             }
-            out[p] = Color.argb(
-                Color.alpha(c),
-                map(Color.red(c), gains[0]),
-                map(Color.green(c), gains[1]),
-                map(Color.blue(c), gains[2])
-            )
+            output.setPixels(outputRow, 0, width, 0, line, width, 1)
         }
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            it.setPixels(out, 0, width, 0, 0, width, height)
-        }
+        return output
     }
 
     private fun adjustedBitmap(): Bitmap? {
