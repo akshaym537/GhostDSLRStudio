@@ -9,6 +9,10 @@ import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -21,6 +25,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var preview: ImageView
     private lateinit var status: TextView
     private var original: Bitmap? = null
+    private var referencePhoto: Bitmap? = null
+    private var transferMode = "STYLE_ONLY"
     private var exposure = 0
     private var contrast = 100
     private var saturation = 100
@@ -42,13 +48,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val referencePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    referencePhoto = BitmapFactory.decodeStream(stream)?.copy(Bitmap.Config.ARGB_8888, true)
+                }
+                if (referencePhoto == null) error("Unsupported reference image")
+                status.text = "Reference photo loaded • Source photo remains unchanged"
+            } catch (_: Exception) {
+                toast("Could not open reference photo")
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 12, 16, 12)
             setBackgroundColor(Color.rgb(15, 17, 23))
@@ -72,11 +92,42 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.rgb(28, 31, 40))
             contentDescription = "Edited photo preview"
         }
-        root.addView(heading)
-        root.addView(status)
-        root.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(actionButton("Choose photo") { picker.launch("image/*") })
-        root.addView(sliderRow("Exposure", -60, 60, 0) { exposure = it; render() })
+        content.addView(heading)
+        content.addView(status)
+        content.addView(preview, LinearLayout.LayoutParams(-1, 260))
+        content.addView(actionButton("Choose Photo 1 • Person / Source") { picker.launch("image/*") })
+        content.addView(actionButton("Choose Photo 2 • Reference") { referencePicker.launch("image/*") })
+        val transferHeading = TextView(this).apply {
+            text = "TWO-PHOTO REFERENCE TRANSFER"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            setPadding(0, 14, 0, 6)
+        }
+        content.addView(transferHeading)
+        val modeGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            val style = RadioButton(this@MainActivity).apply { text = "Style only (face and pose preserved)"; id = View.generateViewId(); isChecked = true; setTextColor(Color.WHITE) }
+            val full = RadioButton(this@MainActivity).apply { text = "Style + pose + background"; id = View.generateViewId(); setTextColor(Color.WHITE) }
+            addView(style); addView(full)
+            setOnCheckedChangeListener { group, checkedId -> transferMode = if (checkedId == full.id) "STYLE_POSE_BACKGROUND" else "STYLE_ONLY" }
+        }
+        content.addView(modeGroup)
+        val prompt = EditText(this).apply {
+            hint = "Optional instruction (e.g. natural DSLR lighting, soft bokeh)"
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(35, 38, 48))
+            minLines = 2
+        }
+        content.addView(prompt)
+        content.addView(actionButton("Check Transfer Inputs") {
+            when {
+                original == null -> toast("Pehle Photo 1 select karein")
+                referencePhoto == null -> toast("Photo 2 reference select karein")
+                else -> status.text = "Both photos ready • $transferMode • AI model/backend integration is still required; no fake result will be shown."
+            }
+        })
+        content.addView(sliderRow("Exposure", -60, 60, 0) { exposure = it; render() })
         root.addView(sliderRow("Contrast", 50, 160, 100) { contrast = it; render() })
         root.addView(sliderRow("Saturation", 0, 180, 100) { saturation = it; render() })
         root.addView(sliderRow("Warmth", -40, 40, 0) { warmth = it; render() })
@@ -84,7 +135,9 @@ class MainActivity : ComponentActivity() {
         actions.addView(actionButton("Original") { showOriginal() }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(actionButton("Reset") { reset() }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(actionButton("Save") { savePhoto() }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
+        content.addView(actions)
+        val scroll = ScrollView(this).apply { addView(content) }
+        setContentView(scroll)
         setContentView(root)
     }
 
