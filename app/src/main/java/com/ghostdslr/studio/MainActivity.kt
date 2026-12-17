@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
+import android.app.AlertDialog
 import android.widget.EditText
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -25,6 +27,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 class MainActivity : ComponentActivity() {
     private lateinit var preview: ImageView
     private lateinit var status: TextView
+    private lateinit var frame1Preview: ImageView
+    private lateinit var frame2Preview: ImageView
     private var original: Bitmap? = null
     private var referencePhoto: Bitmap? = null
     private var rendered: Bitmap? = null
@@ -59,7 +63,8 @@ class MainActivity : ComponentActivity() {
                 resetValues()
                 syncSliders()
                 render()
-                status.text = "Photo loaded • Original preserved"
+                if (::frame1Preview.isInitialized) frame1Preview.setImageBitmap(original)
+                status.text = "Photo 1 loaded • Original preserved"
             } catch (_: Exception) {
                 toast("Could not open this photo")
             }
@@ -73,6 +78,7 @@ class MainActivity : ComponentActivity() {
                 referencePhoto = decodePhoto(uri)
                 if (previousReference !== original && previousReference !== rendered) previousReference?.recycle()
                 if (referencePhoto == null) error("Unsupported reference image")
+                if (::frame2Preview.isInitialized) frame2Preview.setImageBitmap(referencePhoto)
                 status.text = "Reference photo loaded • Source photo remains unchanged"
             } catch (_: Exception) {
                 toast("Could not open reference photo")
@@ -152,6 +158,40 @@ class MainActivity : ComponentActivity() {
         page.addView(hero)
         page.addView(sectionHeading("WORKSPACE", "Choose what you want to do"))
 
+        page.addView(sectionHeading("TWO PHOTO FRAMES", "Photo 1 is your person • Photo 2 is your reference"))
+        val frames = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun frameCard(title: String, isFirst: Boolean): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = panelBackground()
+            }
+            card.addView(TextView(this).apply {
+                text = title
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            })
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.rgb(22, 26, 35))
+                contentDescription = title
+            }
+            if (isFirst) frame1Preview = image else frame2Preview = image
+            card.addView(image, LinearLayout.LayoutParams(-1, dp(150)))
+            card.addView(actionButton(if (isFirst) "Choose Photo 1" else "Choose Photo 2") {
+                if (isFirst) picker.launch("image/*") else referencePicker.launch("image/*")
+            }.apply { textSize = 11f; isAllCaps = false })
+            return card
+        }
+        frames.addView(frameCard("FRAME 1 • PERSON", true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        frames.addView(frameCard("FRAME 2 • REFERENCE", false), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        page.addView(frames)
+
         val previewCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -185,9 +225,7 @@ class MainActivity : ComponentActivity() {
             toast("AI image generation is not connected yet")
         }.apply { textSize = 14f; isAllCaps = false })
 
-        page.addView(sectionHeading("REFERENCE TRANSFER", "Match the look of another photo"))
-        page.addView(actionButton("Choose Photo 1 • Person / Source") { picker.launch("image/*") })
-        page.addView(actionButton("Choose Photo 2 • Style Reference") { referencePicker.launch("image/*") })
+        page.addView(sectionHeading("REFERENCE TRANSFER", "Choose a transfer mode for the two frames"))
         val modeGroup = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
             val style = RadioButton(this@MainActivity).apply {
@@ -383,6 +421,24 @@ class MainActivity : ComponentActivity() {
 
     private fun savePhoto() {
         val edited = adjustedBitmap() ?: return toast("Choose a photo first")
+        val image = ImageView(this).apply {
+            setImageBitmap(edited)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.rgb(12, 14, 20))
+            adjustViewBounds = true
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Preview edited photo")
+            .setView(image)
+            .setNegativeButton("Back to edit") { _, _ -> edited.recycle() }
+            .setPositiveButton("Save photo") { _, _ -> saveBitmap(edited) }
+            .setOnCancelListener { edited.recycle() }
+            .create()
+        dialog.setOnDismissListener { image.setImageDrawable(null) }
+        dialog.show()
+    }
+
+    private fun saveBitmap(edited: Bitmap) {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "GhostDSLR_" + System.currentTimeMillis() + ".jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
