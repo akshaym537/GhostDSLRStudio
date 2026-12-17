@@ -14,6 +14,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -98,6 +102,13 @@ class TestLabActivity : ComponentActivity() {
             setTextColor(android.graphics.Color.LTGRAY)
         })
         page.addView(button("RUN DEVICE DIAGNOSTICS") { runDeviceTests() })
+        page.addView(button("ENABLE DAILY AUTO TESTS") { enableDailyTests() })
+        page.addView(button("DISABLE DAILY AUTO TESTS") { disableDailyTests() })
+        page.addView(TextView(this).apply {
+            text = "Auto tests run safe local diagnostics every 24 hours. No photos, camera capture, shell commands, or uploads."
+            textSize = 12f
+            setTextColor(android.graphics.Color.LTGRAY)
+        })
         page.addView(button("TEST AI PERSON SEGMENTATION WITH PHOTO") {
             pickPhoto.launch("image/*")
         })
@@ -114,7 +125,27 @@ class TestLabActivity : ComponentActivity() {
         }
         page.addView(output)
         setContentView(ScrollView(this).apply { addView(page) })
+        val saved = getSharedPreferences("test_lab", MODE_PRIVATE).getString("latest_report", null)
+        if (!saved.isNullOrBlank()) {
+            report.append(saved)
+            output.text = saved
+        }
         runDeviceTests()
+    }
+
+    private fun enableDailyTests() {
+        val request = PeriodicWorkRequestBuilder<DailyDiagnosticsWorker>(24, TimeUnit.HOURS).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            DailyDiagnosticsWorker.WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+        Toast.makeText(this, "Daily auto tests enabled", Toast.LENGTH_LONG).show()
+    }
+
+    private fun disableDailyTests() {
+        WorkManager.getInstance(this).cancelUniqueWork(DailyDiagnosticsWorker.WORK_NAME)
+        Toast.makeText(this, "Daily auto tests disabled", Toast.LENGTH_LONG).show()
     }
 
     private fun addResult(name: String, passed: Boolean, detail: String) {
