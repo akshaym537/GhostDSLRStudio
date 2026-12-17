@@ -143,7 +143,7 @@ class CameraActivity : ComponentActivity() {
         controls.addView(smallButton("Back") { finish() }, LinearLayout.LayoutParams(0, dp(54), 1f))
         root.addView(controls)
         setContentView(root)
-        showMode("PHOTO")
+        showMode(intent.getStringExtra("open_mode") ?: "PHOTO")
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
