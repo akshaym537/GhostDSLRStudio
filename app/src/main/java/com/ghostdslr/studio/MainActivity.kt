@@ -163,6 +163,12 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.rgb(205, 211, 224))
         })
         page.addView(hero)
+        page.addView(actionButton("📷  OPEN GHOST DSLR CAMERA") {
+            startActivity(android.content.Intent(this, CameraActivity::class.java))
+        }.apply {
+            textSize = 15f
+            isAllCaps = false
+        })
         page.addView(sectionHeading("WORKSPACE", "Choose what you want to do"))
 
         page.addView(sectionHeading("TWO PHOTO FRAMES", "Photo 1 is your person • Photo 2 is your reference"))
