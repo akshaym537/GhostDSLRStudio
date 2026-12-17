@@ -1,34 +1,60 @@
-# On-device AI roadmap (no VPS)
+# Ghost AI Super Zoom roadmap
 
-Ghost DSLR Studio will use on-device inference. A VPS or hosted AI API is not required.
+## Product decision
 
-## Data flow
+Build a genuinely on-device photo super-resolution feature for Ghost DSLR Studio. User photos must remain on the phone during inference. No VPS, hosted inference API, or recurring AI subscription is part of this plan.
 
-1. The user chooses Photo 1 and Photo 2 in Android's photo picker.
-2. The app downloads an approved model package from a model release URL only when the user chooses to install/update it.
-3. The model package is stored in app-private storage and verified with a pinned SHA-256 checksum.
-4. Photo pixels and edit prompts are processed locally on the phone.
-5. The edited result is previewed and saved only when the user taps Save.
+Primary test device: OnePlus 13R (ARM64, Android 17 as reported by the project owner). Runtime capability, available memory, storage and thermal state must still be checked on-device.
 
-The photo and prompt must never be uploaded to a cloud inference endpoint. Model download traffic is separate from private photo editing. Do not add analytics or crash logs that include photos, prompts, filenames, or personal metadata.
+## Phase 1 — integrate a pretrained model
 
-## Device target and constraints
+### Selected first model
 
-Primary target: OnePlus 13R, Android 17. The app must query available RAM, storage, supported acceleration and thermal state at runtime; do not assume every device can run every model. Start with a small segmentation/portrait model and image enhancement pipeline. Full generative pose/body/background transfer is a much larger task and must not be represented as working until a real model is integrated and tested on the target phone.
+Evaluate the general-photo **Real-ESRGAN x4plus** model, not the anime model. The upstream project provides pretrained image-restoration models, training code, tiling support and a BSD-3-Clause repository license. Review model-weight and conversion terms separately before redistributing any weights.
 
-## Implementation phases
+### Android runtime
 
-1. Model manager: model download over HTTPS, checksum verification, progress, pause/retry, storage estimate, delete model.
-2. On-device runtime: evaluate Android-compatible ONNX Runtime or LiteRT support for the chosen model; benchmark CPU/GPU/NPU execution on the target phone.
-3. First real feature: local portrait segmentation/background masking with edge refinement.
-4. Local image enhancement and preview pipeline.
-5. Generative image editing / reference transfer only after selecting a model that fits device memory and license requirements.
-6. Privacy verification: test with network monitoring and confirm that photo/prompt data never leaves the device during inference.
+Use **Tencent ncnn** as the leading Android runtime candidate because Real-ESRGAN has an ncnn implementation and Android projects demonstrate ARM Android packaging. Before app integration, pin a known ncnn release, ABI, native libraries, model conversion and checksums. Do not assume a desktop Vulkan executable is directly usable on Android.
 
-## Current status
+### Required implementation
 
-The existing app still contains the manual photo adjustment editor and two-photo selection UI. The on-device AI model and inference pipeline are NOT implemented yet. The AI Generate and Reference Transfer controls must continue to state this honestly until end-to-end device tests pass.
+1. Verify upstream source, model provenance, licence notices and exact release assets.
+2. Build or obtain a reproducible Android ARM64 ncnn inference library and expose a small JNI/Kotlin API.
+3. Add an explicit model manager: user-initiated HTTPS download, progress, SHA-256 verification, atomic install, retry and delete. Keep model files in app-private storage. Do not silently download large files.
+4. Implement tiled image inference with memory limits; never load an entire huge image into multiple full-resolution copies.
+5. Add an editor action that runs actual inference off the main thread, shows progress/cancel/error, preserves the source and saves the enhanced output separately.
+6. Benchmark output dimensions, runtime, peak memory, heat and battery on the OnePlus 13R. Compare output against the original and reject crashes or corrupted output.
+7. Test airplane-mode inference after the model is installed; photos and prompts must never be uploaded.
 
-## Model licensing and costs
+### Quality limits
 
-Use only models whose license permits the intended app distribution. No paid inference API or VPS is part of this architecture. Model downloads may use internet data; users should be told the download size before installing a model. Device compute, battery, heat, memory and free storage are practical limits, so "unlimited" performance cannot be promised.
+The initial target is a true 4x model output. Larger output sizes may be created by an additional conventional resize, but must not be advertised as genuine 200x recovered detail. Super-resolution estimates plausible detail; it cannot recover information never captured by the sensor. Face enhancement must be a separate, opt-in stage and must not silently change identity.
+
+## Phase 2 — train Ghost AI
+
+1. Define a photo domain and quality target (natural portraits and everyday camera photos first).
+2. Create a lawful, consented training/validation dataset with paired high-quality originals and synthetically degraded low-resolution versions. Keep people’s images private and obtain permission.
+3. Fine-tune the selected Real-ESRGAN architecture using its published training pipeline on a GPU machine such as a temporary Colab GPU or another user-controlled GPU environment. Training is separate from Android inference; the phone is the deployment target, not the training workstation.
+4. Evaluate on held-out images using visual review and objective metrics; watch for hallucinated facial features, plastic skin, ringing and oversharpening.
+5. Export/convert the best checkpoint to ncnn, verify numerical/output parity and benchmark again on the phone.
+6. Ship Ghost AI weights only after license review, reproducible conversion, checksum verification and on-device acceptance tests.
+
+## Current implementation status
+
+- CameraX camera and hardware-limited zoom control exist.
+- Manual photo editor and two-photo reference UI exist.
+- No super-resolution model, ncnn runtime, JNI bridge, model downloader or inference pipeline is currently integrated.
+- Do not label any AI control as working until a real model processes a real photo end-to-end on the target phone.
+- No app code should send source photos or prompts to a remote service.
+
+## Acceptance checklist
+
+- [ ] Model provenance and distribution terms reviewed.
+- [ ] ARM64 Android inference library builds reproducibly.
+- [ ] Model download verifies SHA-256 before install.
+- [ ] Actual 4x model inference works on a selected photo.
+- [ ] Original remains unchanged; output is saved separately.
+- [ ] Airplane-mode inference works after model installation.
+- [ ] No photo/prompt network upload during inference.
+- [ ] Thermal, memory, speed and output-quality tests pass on OnePlus 13R.
+- [ ] Ghost AI fine-tuned checkpoint passes the same tests.
