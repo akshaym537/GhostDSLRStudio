@@ -21,7 +21,13 @@ def load_model():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": MODEL_ID, "device": DEVICE}
+    ready = processor is not None and model is not None
+    return {
+        "status": "ok" if ready else "starting",
+        "model_ready": ready,
+        "model": MODEL_ID,
+        "device": DEVICE,
+    }
 
 @app.post("/v1/detect")
 async def detect(
