@@ -335,6 +335,54 @@ class MainActivity : ComponentActivity() {
             isAllCaps = false
             textSize = 14f
         })
+        page.addView(actionButton("  Download Ghost Super Zoom 4X model") {
+            val model = SuperResolutionModelManager.installedModel(this)
+            if (model != null) {
+                AlertDialog.Builder(this)
+                    .setTitle("Super Zoom model ready")
+                    .setMessage("Verified model file is installed. Image inference is not connected yet.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("Download Super Zoom model?")
+                    .setMessage("Downloads about 64 MB of model weights to private app storage. This installs the model only; photo enhancement/inference is a separate step. Download only on Wi-Fi if preferred.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Download") { _, _ ->
+                        val progress = android.app.ProgressDialog(this).apply {
+                            setTitle("Downloading Ghost Super Zoom")
+                            setMessage("Verifying model file…")
+                            setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+                            max = 100
+                            setCancelable(false)
+                            show()
+                        }
+                        SuperResolutionModelManager.download(
+                            this,
+                            onProgress = { value -> runOnUiThread { progress.progress = value } },
+                            onComplete = { result ->
+                                runOnUiThread {
+                                    progress.dismiss()
+                                    result.onSuccess {
+                                        AlertDialog.Builder(this)
+                                            .setTitle("Model verified")
+                                            .setMessage("The 4X model weights are safely installed and SHA-256 verified. Actual image enhancement is not connected yet.")
+                                            .setPositiveButton("OK", null)
+                                            .show()
+                                    }.onFailure { error ->
+                                        AlertDialog.Builder(this)
+                                            .setTitle("Model download failed")
+                                            .setMessage(error.message ?: "Unknown download error")
+                                            .setPositiveButton("OK", null)
+                                            .show()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .show()
+            }
+        }.apply { isAllCaps = false; textSize = 14f })
         page.addView(actionButton("  Check on-device AI readiness") {
             val activityManager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             val memoryInfo = android.app.ActivityManager.MemoryInfo()
