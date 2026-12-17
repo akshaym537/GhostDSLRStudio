@@ -730,8 +730,8 @@ class MainActivity : ComponentActivity() {
         status.text = "Reference colour + lighting matched • Original face/body geometry preserved • Pose/background/clothing unchanged (generative model pending)"
     }
 
-    // Stylized Photochrom-inspired false-colour rendering.
-    // This is a software colour effect, not infrared sensing or X-ray imaging.
+    // Photochrom-inspired false-colour grade. A normal RGB sensor cannot recover NIR data;
+    // green-channel weighting is only a visual proxy, not vegetation/NIR detection.
     private fun photochromBitmap(source: Bitmap): Bitmap {
         val width = source.width
         val height = source.height
@@ -739,29 +739,33 @@ class MainActivity : ComponentActivity() {
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val inputRow = IntArray(width)
         val outputRow = IntArray(width)
+        val strength = 0.78
         for (y in 0 until height) {
             source.getPixels(inputRow, 0, width, 0, y, width, 1)
             for (x in 0 until width) {
                 val pixel = inputRow[x]
-                val red = Color.red(pixel).toDouble()
-                val green = Color.green(pixel).toDouble()
-                val blue = Color.blue(pixel).toDouble()
-                val luma = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0
-                val warm = ((red - blue) / 255.0).coerceIn(-1.0, 1.0)
-                val r = (35.0 + 190.0 * luma + 22.0 * warm).toInt().coerceIn(0, 255)
-                val g = (18.0 + 125.0 * luma + 18.0 * (1.0 - kotlin.math.abs(warm))).toInt().coerceIn(0, 255)
-                val b = (52.0 + 155.0 * (1.0 - luma) + 18.0 * -warm).toInt().coerceIn(0, 255)
-                outputRow[x] = Color.argb(Color.alpha(pixel), r, g, b)
+                val r0 = Color.red(pixel).toDouble()
+                val g0 = Color.green(pixel).toDouble()
+                val b0 = Color.blue(pixel).toDouble()
+                val luma = (0.2126 * r0 + 0.7152 * g0 + 0.0722 * b0) / 255.0
+                val greenProxy = ((g0 - (r0 + b0) * 0.5) / 150.0).coerceIn(0.0, 1.0)
+                val blueProxy = ((b0 - r0) / 255.0).coerceIn(0.0, 1.0)
+                val contrast = ((luma - 0.42) * 1.18 + 0.42).coerceIn(0.0, 1.0)
+                val shadow = 1.0 - contrast
+                val highlight = contrast * contrast
+                val irR = (20.0 + 185.0 * highlight + 42.0 * greenProxy).coerceIn(0.0, 255.0)
+                val irG = (24.0 + 172.0 * contrast + 20.0 * greenProxy).coerceIn(0.0, 255.0)
+                val irB = (48.0 + 150.0 * shadow + 58.0 * greenProxy + 20.0 * blueProxy).coerceIn(0.0, 255.0)
+                val outR = (r0 * (1.0 - strength) + irR * strength).toInt().coerceIn(0, 255)
+                val outG = (g0 * (1.0 - strength) + irG * strength).toInt().coerceIn(0, 255)
+                val outB = (b0 * (1.0 - strength) + irB * strength).toInt().coerceIn(0, 255)
+                outputRow[x] = Color.argb(Color.alpha(pixel), outR, outG, outB)
             }
             output.setPixels(outputRow, 0, width, 0, y, width, 1)
         }
         return output
     }
 
-    // Automatic, deterministic photo correction. Uses luminance percentiles for exposure/contrast
-    // and restrained channel-mean correction for colour cast; it does not claim AI segmentation.
-    // Memory-efficient automatic correction. Processes one scanline at a time,
-    // avoiding full-image IntArray copies that can exceed Android's app heap.
     private fun autoColourBitmap(source: Bitmap): Bitmap {
         val width = source.width
         val height = source.height
