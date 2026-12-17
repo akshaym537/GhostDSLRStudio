@@ -8,22 +8,32 @@ import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import java.util.concurrent.TimeUnit
 
 class CameraActivity : ComponentActivity() {
     private lateinit var viewFinder: PreviewView
+    private lateinit var proPanel: LinearLayout
+    private lateinit var aiPanel: LinearLayout
     private var imageCapture: ImageCapture? = null
+    private var camera: Camera? = null
     private var cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
     private var flashEnabled = false
+    private var torchEnabled = false
+    private var currentMode = "PHOTO"
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -42,69 +52,123 @@ class CameraActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.rgb(8, 12, 20))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
         }
-        val title = android.widget.TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "GHOST DSLR CAMERA"
             textSize = 18f
             setTextColor(android.graphics.Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, dp(48), 1f))
-        val flash = Button(this).apply {
-            text = "Flash: Off"
-            isAllCaps = false
-            setOnClickListener {
-                flashEnabled = !flashEnabled
-                text = if (flashEnabled) "Flash: On" else "Flash: Off"
-                imageCapture?.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-            }
-        }
-        header.addView(flash)
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        header.addView(smallButton("Flash Off") {
+            flashEnabled = !flashEnabled
+            imageCapture?.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+            Toast.makeText(this, if (flashEnabled) "Capture flash on" else "Capture flash off", Toast.LENGTH_SHORT).show()
+        })
         root.addView(header)
+
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        modes.addView(smallButton("PHOTO") { showMode("PHOTO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        modes.addView(smallButton("PRO") { showMode("PRO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        modes.addView(smallButton("AI CELL") { showMode("AI CELL") }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        root.addView(modes)
 
         viewFinder = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            setOnTouchListener { _, event ->
+                if (event.action == android.view.MotionEvent.ACTION_UP) {
+                    val point = meteringPointFactory.createPoint(event.x, event.y)
+                    val action = FocusMeteringAction.Builder(point)
+                        .setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+                    camera?.cameraControl?.startFocusAndMetering(action)
+                    true
+                } else true
+            }
         }
         root.addView(viewFinder, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        proPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        aiPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        buildProPanel()
+        buildAiPanel()
+        root.addView(proPanel)
+        root.addView(aiPanel)
 
         val controls = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
-        controls.addView(Button(this).apply {
-            text = "Flip"
-            isAllCaps = false
-            setOnClickListener {
-                cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
-                    CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-                startCamera()
-            }
-        }, LinearLayout.LayoutParams(0, dp(58), 1f))
-        controls.addView(Button(this).apply {
-            text = "●  CAPTURE"
-            textSize = 16f
-            isAllCaps = false
-            setOnClickListener { takePhoto() }
-        }, LinearLayout.LayoutParams(0, dp(58), 1.6f))
-        controls.addView(Button(this).apply {
-            text = "Back"
-            isAllCaps = false
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(0, dp(58), 1f))
+        controls.addView(smallButton("Flip") {
+            cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
+                CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            startCamera()
+        }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        controls.addView(smallButton("Torch") {
+            torchEnabled = !torchEnabled
+            camera?.cameraControl?.enableTorch(torchEnabled)
+        }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        controls.addView(smallButton("● CAPTURE") { takePhoto() }, LinearLayout.LayoutParams(0, dp(54), 1.5f))
+        controls.addView(smallButton("Back") { finish() }, LinearLayout.LayoutParams(0, dp(54), 1f))
         root.addView(controls)
         setContentView(root)
+        showMode("PHOTO")
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
-        } else {
-            permissionRequest.launch(Manifest.permission.CAMERA)
-        }
+        } else permissionRequest.launch(Manifest.permission.CAMERA)
+    }
+
+    private fun buildProPanel() {
+        proPanel.addView(label("PRO CONTROLS • Hardware-supported"))
+        proPanel.addView(label("Tap on preview to focus • Exposure compensation"))
+        val exposure = SeekBar(this).apply { max = 100; progress = 50 }
+        proPanel.addView(exposure)
+        exposure.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val state = camera?.cameraInfo?.exposureState ?: return
+                val range = state.exposureCompensationRange
+                val index = range.lower + ((range.upper - range.lower) * progress / 100)
+                camera?.cameraControl?.setExposureCompensationIndex(index)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        proPanel.addView(label("Zoom"))
+        val zoom = SeekBar(this).apply { max = 100; progress = 0 }
+        proPanel.addView(zoom)
+        zoom.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val state = camera?.cameraInfo?.zoomState?.value ?: return
+                val ratio = state.minZoomRatio + (state.maxZoomRatio - state.minZoomRatio) * progress / 100f
+                camera?.cameraControl?.setZoomRatio(ratio)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+    }
+
+    private fun buildAiPanel() {
+        aiPanel.addView(label("AI CELL • PORTRAIT STUDIO"))
+        aiPanel.addView(label("Portrait blur • Depth control • Studio / Contour / Stage light"))
+        aiPanel.addView(label("AI background remove • Skin retouch • Object eraser • Night enhance"))
+        aiPanel.addView(label("AI portrait model is not integrated yet; these effects are not active."))
+    }
+
+    private fun showMode(mode: String) {
+        currentMode = mode
+        proPanel.visibility = if (mode == "PRO") android.view.View.VISIBLE else android.view.View.GONE
+        aiPanel.visibility = if (mode == "AI CELL") android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun startCamera() {
@@ -112,16 +176,15 @@ class CameraActivity : ComponentActivity() {
         providerFuture.addListener({
             try {
                 val provider = providerFuture.get()
-                val preview = Preview.Builder().build().also {
-                    it.setSurfaceProvider(viewFinder.surfaceProvider)
-                }
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(viewFinder.surfaceProvider) }
                 imageCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setJpegQuality(98)
                     .setFlashMode(if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                     .build()
                 provider.unbindAll()
-                provider.bindToLifecycle(this, cameraSelector, preview, imageCapture)
+                camera = provider.bindToLifecycle(this, cameraSelector, preview, imageCapture)
+                camera?.cameraControl?.enableTorch(torchEnabled)
             } catch (e: Exception) {
                 Toast.makeText(this, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -141,13 +204,26 @@ class CameraActivity : ComponentActivity() {
         capture.takePicture(output, ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                    Toast.makeText(this@CameraActivity,
-                        "Photo saved • Open Photo Editor to edit it", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@CameraActivity, "Photo saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
                 }
                 override fun onError(exception: ImageCaptureException) {
                     Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
                 }
             })
+    }
+
+    private fun smallButton(textValue: String, action: () -> Unit) = Button(this).apply {
+        text = textValue
+        isAllCaps = false
+        textSize = 11f
+        setOnClickListener { action() }
+    }
+
+    private fun label(value: String) = TextView(this).apply {
+        text = value
+        textSize = 11f
+        setTextColor(android.graphics.Color.WHITE)
+        setPadding(dp(2), dp(2), dp(2), dp(2))
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
