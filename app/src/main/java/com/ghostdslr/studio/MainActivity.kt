@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.BitmapFactory.Options
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
@@ -26,18 +27,32 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private var original: Bitmap? = null
     private var referencePhoto: Bitmap? = null
+    private var rendered: Bitmap? = null
+    private val sliders = mutableListOf<Pair<SeekBar, Int>>()
     private var transferMode = "STYLE_ONLY"
     private var exposure = 0
     private var contrast = 100
     private var saturation = 100
     private var warmth = 0
 
+    private fun decodePhoto(uri: android.net.Uri): Bitmap? {
+        val bounds = Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (maxDimension / sample > 4096) sample *= 2
+        val options = Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    }
+
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    original = BitmapFactory.decodeStream(stream)?.copy(Bitmap.Config.ARGB_8888, true)
-                }
+                original = decodePhoto(uri)
                 if (original == null) error("Unsupported image")
                 resetValues()
                 render()
@@ -51,9 +66,7 @@ class MainActivity : ComponentActivity() {
     private val referencePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
-                contentResolver.openInputStream(uri)?.use { stream ->
-                    referencePhoto = BitmapFactory.decodeStream(stream)?.copy(Bitmap.Config.ARGB_8888, true)
-                }
+                referencePhoto = decodePhoto(uri)
                 if (referencePhoto == null) error("Unsupported reference image")
                 status.text = "Reference photo loaded • Source photo remains unchanged"
             } catch (_: Exception) {
@@ -150,6 +163,7 @@ class MainActivity : ComponentActivity() {
         val title = TextView(this).apply { text = "$label: $initial"; setTextColor(Color.WHITE) }
         val seek = SeekBar(this).apply {
             max = maxValue - minValue
+            sliders.add(this to minValue)
             progress = initial - minValue
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -168,8 +182,13 @@ class MainActivity : ComponentActivity() {
 
     private fun adjustedBitmap(): Bitmap? {
         val source = original ?: return null
+        val pixelCount = source.width.toLong() * source.height.toLong()
+        if (pixelCount > Int.MAX_VALUE) {
+            toast("Image is too large to process safely")
+            return null
+        }
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(source.width * source.height)
+        val pixels = IntArray(pixelCount.toInt())
         source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
         val exp = exposure / 100f
         val cf = contrast / 100f
@@ -192,16 +211,32 @@ class MainActivity : ComponentActivity() {
 
     private fun render() {
         val result = adjustedBitmap() ?: return
+        val previous = rendered
+        rendered = result
         preview.setImageBitmap(result)
+        if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
     }
 
     private fun showOriginal() {
+        val previous = rendered
+        rendered = null
         preview.setImageBitmap(original)
+        if (previous !== original && previous !== referencePhoto) previous?.recycle()
         status.text = "Original photo preview"
     }
 
     private fun reset() {
         resetValues()
+        sliders.forEach { (seek, minValue) ->
+            val value = when (minValue) {
+                -60 -> exposure
+                50 -> contrast
+                0 -> if (seek.max == 180) saturation else 0
+                -40 -> warmth
+                else -> minValue
+            }
+            seek.progress = value - minValue
+        }
         render()
         status.text = "Adjustments reset"
     }
@@ -222,10 +257,27 @@ class MainActivity : ComponentActivity() {
         }
         val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return toast("Could not create output file")
-        val saved = contentResolver.openOutputStream(uri)?.use {
-            edited.compress(Bitmap.CompressFormat.JPEG, 96, it)
-        } ?: false
+        val saved = try {
+            contentResolver.openOutputStream(uri)?.use {
+                edited.compress(Bitmap.CompressFormat.JPEG, 96, it)
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+        if (!saved) contentResolver.delete(uri, null, null)
+        edited.recycle()
         toast(if (saved) "Saved in Pictures/GhostDSLRStudio" else "Photo save failed")
+    }
+
+    override fun onDestroy() {
+        preview.setImageDrawable(null)
+        rendered?.takeIf { it !== original && it !== referencePhoto }?.recycle()
+        original?.recycle()
+        referencePhoto?.recycle()
+        rendered = null
+        original = null
+        referencePhoto = null
+        super.onDestroy()
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
