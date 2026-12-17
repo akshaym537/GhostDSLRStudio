@@ -21,6 +21,8 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.extensions.ExtensionsManager
+import androidx.camera.extensions.ExtensionMode
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import java.util.concurrent.TimeUnit
@@ -35,6 +37,8 @@ class CameraActivity : ComponentActivity() {
     private var flashEnabled = false
     private var torchEnabled = false
     private var currentMode = "PHOTO"
+    private var portraitStatus: TextView? = null
+    private var portraitEnabled = false
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -91,7 +95,7 @@ class CameraActivity : ComponentActivity() {
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         modes.addView(smallButton("PHOTO") { showMode("PHOTO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
         modes.addView(smallButton("PRO") { showMode("PRO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        modes.addView(smallButton("AI CELL") { showMode("AI CELL") }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        modes.addView(smallButton("PORTRAIT") { showMode("PORTRAIT") }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(modes)
 
         viewFinder = PreviewView(this).apply {
@@ -176,16 +180,28 @@ class CameraActivity : ComponentActivity() {
     }
 
     private fun buildAiPanel() {
-        aiPanel.addView(label("AI CELL • PORTRAIT STUDIO"))
-        aiPanel.addView(label("Portrait blur • Depth control • Studio / Contour / Stage light"))
-        aiPanel.addView(label("AI background remove • Skin retouch • Object eraser • Night enhance"))
-        aiPanel.addView(label("AI portrait model is not integrated yet; these effects are not active."))
+        aiPanel.addView(label("PORTRAIT MODE • NATURAL BACKGROUND BLUR"))
+        aiPanel.addView(label("Uses the phone camera's supported Bokeh portrait extension."))
+        portraitStatus = label("Portrait mode is checking camera support…")
+        aiPanel.addView(portraitStatus)
+        aiPanel.addView(smallButton("TURN PORTRAIT OFF") {
+            portraitEnabled = false
+            startCamera()
+        })
     }
 
     private fun showMode(mode: String) {
         currentMode = mode
         proPanel.visibility = if (mode == "PRO") android.view.View.VISIBLE else android.view.View.GONE
-        aiPanel.visibility = if (mode == "AI CELL") android.view.View.VISIBLE else android.view.View.GONE
+        aiPanel.visibility = if (mode == "PORTRAIT") android.view.View.VISIBLE else android.view.View.GONE
+        if (mode == "PORTRAIT") {
+            portraitEnabled = true
+            portraitStatus?.text = "Checking hardware Bokeh support…"
+            startCamera()
+        } else if (portraitEnabled) {
+            portraitEnabled = false
+            startCamera()
+        }
     }
 
     private fun startCamera() {
@@ -193,15 +209,42 @@ class CameraActivity : ComponentActivity() {
         providerFuture.addListener({
             try {
                 val provider = providerFuture.get()
+                val baseSelector = cameraSelector
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(viewFinder.surfaceProvider) }
                 imageCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setJpegQuality(98)
                     .setFlashMode(if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                     .build()
-                provider.unbindAll()
-                camera = provider.bindToLifecycle(this, cameraSelector, preview, imageCapture)
-                camera?.cameraControl?.enableTorch(torchEnabled)
+
+                val executor = ContextCompat.getMainExecutor(this)
+                val extensionsFuture = ExtensionsManager.getInstanceAsync(this, provider)
+                extensionsFuture.addListener({
+                    try {
+                        val extensions = extensionsFuture.get()
+                        val useBokeh = portraitEnabled &&
+                            baseSelector == CameraSelector.DEFAULT_BACK_CAMERA &&
+                            extensions.isExtensionAvailable(baseSelector, ExtensionMode.BOKEH)
+                        val activeSelector = if (useBokeh) {
+                            extensions.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.BOKEH)
+                        } else baseSelector
+
+                        provider.unbindAll()
+                        camera = provider.bindToLifecycle(this, activeSelector, preview, imageCapture)
+                        camera?.cameraControl?.enableTorch(torchEnabled)
+
+                        if (portraitEnabled) {
+                            portraitStatus?.text = if (useBokeh) {
+                                "PORTRAIT BOKEH ON • Hardware portrait effect active"
+                            } else {
+                                "Hardware Bokeh is not available for this camera. Portrait blur is OFF; no fake effect applied."
+                            }
+                        }
+                    } catch (e: Exception) {
+                        portraitStatus?.text = "Portrait camera setup failed: ${e.message ?: "unknown error"}"
+                        Toast.makeText(this, "Camera mode could not start: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }, executor)
             } catch (e: Exception) {
                 Toast.makeText(this, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
             }
