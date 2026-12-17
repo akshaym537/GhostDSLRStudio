@@ -470,6 +470,28 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(4), dp(6), dp(4), dp(8))
         })
 
+        page.addView(sectionHeading("AUTO ENHANCE", "One tap automatic photo correction"))
+        page.addView(actionButton("✨  AUTO COLOUR") {
+            val source = original
+            if (source == null) {
+                toast("Pehle photo select karein")
+            } else {
+                try {
+                    val result = autoColourBitmap(source)
+                    val previous = rendered
+                    rendered = result
+                    preview.setImageBitmap(result)
+                    if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+                    status.text = "Auto Colour applied • Exposure, contrast and colour balance adjusted • Original preserved"
+                } catch (error: Exception) {
+                    toast("Auto Colour failed: ${error.message ?: "processing error"}")
+                }
+            }
+        }.apply { isAllCaps = false; textSize = 14f })
+        page.addView(actionButton("↺  BACK TO MANUAL ADJUSTMENTS") {
+            reset()
+        }.apply { isAllCaps = false; textSize = 13f })
+
         page.addView(sectionHeading("MANUAL EDITING", "Fine-tune your photo"))
         page.addView(sliderRow("Exposure", -60, 60, 0) { exposure = it; render() })
         page.addView(sliderRow("Contrast", 50, 160, 100) { contrast = it; render() })
@@ -652,6 +674,74 @@ class MainActivity : ComponentActivity() {
         status.text = "Reference colour + lighting matched • Original face/body geometry preserved • Pose/background/clothing unchanged (generative model pending)"
     }
 
+    // Automatic, deterministic photo correction. Uses luminance percentiles for exposure/contrast
+    // and restrained channel-mean correction for colour cast; it does not claim AI segmentation.
+    private fun autoColourBitmap(source: Bitmap): Bitmap {
+        val width = source.width
+        val height = source.height
+        val countLong = width.toLong() * height.toLong()
+        require(countLong in 1..Int.MAX_VALUE.toLong()) { "Image is too large" }
+        val count = countLong.toInt()
+        val pixels = IntArray(count)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+
+        val histogram = IntArray(256)
+        val channelSums = DoubleArray(3)
+        val sampleStep = maxOf(1, count / 120000)
+        var samples = 0
+        var i = 0
+        while (i < count) {
+            val c = pixels[i]
+            val r = Color.red(c)
+            val g = Color.green(c)
+            val b = Color.blue(c)
+            val y = ((0.2126 * r) + (0.7152 * g) + (0.0722 * b)).toInt().coerceIn(0, 255)
+            histogram[y]++
+            channelSums[0] += r
+            channelSums[1] += g
+            channelSums[2] += b
+            samples++
+            i += sampleStep
+        }
+        fun percentile(target: Double): Int {
+            val wanted = (samples * target).toInt().coerceAtLeast(1)
+            var cumulative = 0
+            for (v in histogram.indices) {
+                cumulative += histogram[v]
+                if (cumulative >= wanted) return v
+            }
+            return 255
+        }
+        val low = percentile(0.02)
+        val high = percentile(0.98).coerceAtLeast(low + 1)
+        val means = DoubleArray(3) { channelSums[it] / samples.coerceAtLeast(1) }
+        val neutral = means.average()
+        val gains = DoubleArray(3) { channel ->
+            // Limit white-balance correction so skin and scene colours remain natural.
+            (neutral / means[channel].coerceAtLeast(1.0)).coerceIn(0.92, 1.08)
+        }
+        val out = IntArray(count)
+        for (p in 0 until count) {
+            val c = pixels[p]
+            fun map(value: Int, gain: Double): Int {
+                val stretched = ((value - low).toDouble() * 255.0 / (high - low)).coerceIn(0.0, 255.0)
+                // Gentle S-curve; avoid crushing shadows or clipping highlights.
+                val x = stretched / 255.0
+                val curve = (x * x * (3.0 - 2.0 * x) * 0.12 + x * 0.88) * 255.0
+                return (curve * gain).toInt().coerceIn(0, 255)
+            }
+            out[p] = Color.argb(
+                Color.alpha(c),
+                map(Color.red(c), gains[0]),
+                map(Color.green(c), gains[1]),
+                map(Color.blue(c), gains[2])
+            )
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            it.setPixels(out, 0, width, 0, 0, width, height)
+        }
+    }
+
     private fun adjustedBitmap(): Bitmap? {
         val source = original ?: return null
         val pixelCount = source.width.toLong() * source.height.toLong()
@@ -725,7 +815,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun savePhoto() {
-        val edited = adjustedBitmap() ?: return toast("Choose a photo first")
+        val edited = (rendered?.copy(Bitmap.Config.ARGB_8888, false) ?: adjustedBitmap()) ?: return toast("Choose a photo first")
         val image = ImageView(this).apply {
             setImageBitmap(edited)
             scaleType = ImageView.ScaleType.FIT_CENTER
