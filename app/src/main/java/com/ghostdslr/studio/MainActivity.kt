@@ -335,6 +335,25 @@ class MainActivity : ComponentActivity() {
             isAllCaps = false
             textSize = 14f
         })
+        page.addView(actionButton("  Check on-device AI readiness") {
+            val activityManager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val memoryInfo = android.app.ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(memoryInfo)
+            val availableGb = memoryInfo.availMem / (1024.0 * 1024.0 * 1024.0)
+            val totalGb = memoryInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
+            val storage = android.os.StatFs(filesDir.absolutePath)
+            val freeStorageGb = storage.availableBytes / (1024.0 * 1024.0 * 1024.0)
+            val runtimeMaxGb = Runtime.getRuntime().maxMemory() / (1024.0 * 1024.0 * 1024.0)
+            AlertDialog.Builder(this)
+                .setTitle("On-device AI readiness")
+                .setMessage(
+                    "Available system RAM: %.2f GB\\nTotal system RAM: %.2f GB\\nApp Java heap limit: %.2f GB\\nFree app storage volume: %.1f GB\\n\\nThis is a diagnostic only. It does not load the AI model or guarantee that a large generative model will fit.".format(
+                        availableGb, totalGb, runtimeMaxGb, freeStorageGb
+                    )
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }.apply { isAllCaps = false; textSize = 14f })
         page.addView(TextView(this).apply {
             text = "Flow: Upload photo → Write what to change → Generate → Preview result → Save"
             textSize = 12f
