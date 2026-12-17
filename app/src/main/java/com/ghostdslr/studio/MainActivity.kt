@@ -223,6 +223,31 @@ class MainActivity : ComponentActivity() {
         }, "🔍  4X SUPER ZOOM" to {
             toast("4X model download aur inference status neeche Super Zoom section mein hai")
         })
+        addAiToolRow("🧠  AI PERSON MASK" to {
+            val source = original
+            if (source == null) {
+                picker.launch("image/*")
+                toast("Pehle person wali photo select karein")
+            } else {
+                status.text = "AI person segmentation running on this phone…"
+                SelfieSegmentationEngine.createPersonMask(
+                    source,
+                    onSuccess = { mask ->
+                        val previous = rendered
+                        rendered = mask
+                        preview.setImageBitmap(mask)
+                        if (previous !== original && previous !== referencePhoto && previous !== mask) previous?.recycle()
+                        status.text = "AI person mask ready • White = detected person • Transparent = background"
+                    },
+                    onFailure = { error ->
+                        status.text = "AI segmentation failed"
+                        toast("AI detection failed: ${error.message ?: "unknown error"}")
+                    }
+                )
+            }
+        }, "🧪  AI MODEL STATUS" to {
+            toast("ML Kit on-device person segmentation is bundled. Choose a photo and run AI PERSON MASK.")
+        })
         addAiToolRow("🌄  BACKGROUND AI" to {
             toast("Background replacement ke liye generative AI model abhi integrate nahi hua")
         }, "🧥  POSE / OUTFIT AI" to {
