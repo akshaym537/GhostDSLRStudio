@@ -140,23 +140,47 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        primaryActions.addView(actionButton("📷\\nCAMERA") {
-            startActivity(android.content.Intent(this, CameraActivity::class.java))
-        }.apply {
-            textSize = 17f
-            isAllCaps = false
-            setPadding(dp(4), dp(18), dp(4), dp(18))
-        }, LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginEnd = dp(7) })
-        primaryActions.addView(actionButton("✏️\\nEDITING") {
-            picker.launch("image/*")
-        }.apply {
-            textSize = 17f
-            isAllCaps = false
-            setPadding(dp(4), dp(18), dp(4), dp(18))
-        }, LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(7) })
+        fun homeFrame(title: String, subtitle: String, button: View): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(9), dp(12), dp(9), dp(12))
+                background = panelBackground()
+                addView(TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(0, 205, 255))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = subtitle
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.rgb(181, 190, 207))
+                    setPadding(0, dp(3), 0, dp(8))
+                })
+                addView(button, LinearLayout.LayoutParams(-1, dp(76)))
+            }
+        }
+        val cameraFrame = homeFrame("CAMERA", "Capture photos and video",
+            actionButton("📷  OPEN CAMERA") {
+                startActivity(android.content.Intent(this, CameraActivity::class.java))
+            }.apply { textSize = 13f; isAllCaps = false })
+        val editingFrame = homeFrame("EDITING", "Edit your selected photo",
+            actionButton("✏️  OPEN EDITOR") {
+                picker.launch("image/*")
+            }.apply { textSize = 13f; isAllCaps = false })
+        primaryActions.addView(cameraFrame, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        primaryActions.addView(editingFrame, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
         page.addView(primaryActions)
 
-        page.addView(sectionHeading("AI TOOLS", "Har tool ka alag button"))
+        val aiFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(10))
+            background = panelBackground()
+        }
+        aiFrame.addView(sectionHeading("AI TOOLS", "Har tool ka alag button"))
         val aiToolsGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun addAiToolRow(first: Pair<String, () -> Unit>, second: Pair<String, () -> Unit>) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -210,8 +234,8 @@ class MainActivity : ComponentActivity() {
         }, "✨  AI PHOTO CREATE" to {
             toast("On-device image generation model abhi integrate nahi hua")
         })
-        page.addView(aiToolsGrid)
-
+        aiFrame.addView(aiToolsGrid)
+        page.addView(aiFrame)
 
         page.addView(sectionHeading("TWO PHOTO FRAMES", "Photo 1 is your person • Photo 2 is your reference"))
         val frames = LinearLayout(this).apply {
