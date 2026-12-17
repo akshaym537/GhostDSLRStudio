@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -51,19 +52,35 @@ class CameraActivity : ComponentActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(android.graphics.Color.rgb(8, 12, 20))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(android.graphics.Color.rgb(12, 14, 20))
+            setPadding(dp(18), dp(12), dp(18), dp(16))
         }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
         }
-        header.addView(TextView(this).apply {
-            text = "GHOST DSLR CAMERA"
-            textSize = 18f
-            setTextColor(android.graphics.Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_ghost_dslr)
+            contentDescription = "Ghost DSLR Studio logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
+        header.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@CameraActivity).apply {
+                text = "GHOST DSLR"
+                textSize = 17f
+                setTextColor(android.graphics.Color.WHITE)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                letterSpacing = 0.06f
+            })
+            addView(TextView(this@CameraActivity).apply {
+                text = "STUDIO  •  CAMERA"
+                textSize = 9f
+                setTextColor(android.graphics.Color.rgb(0, 191, 255))
+                letterSpacing = 0.12f
+            })
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
         header.addView(smallButton("Flash Off") {
             flashEnabled = !flashEnabled
             imageCapture?.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
@@ -94,7 +111,7 @@ class CameraActivity : ComponentActivity() {
 
         proPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
         aiPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
