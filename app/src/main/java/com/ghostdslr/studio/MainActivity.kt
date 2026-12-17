@@ -355,29 +355,26 @@ class MainActivity : ComponentActivity() {
             toast("On-device AI image generation model abhi integrate nahi hua hai")
         }.apply { textSize = 14f; isAllCaps = false })
 
-        page.addView(sectionHeading("REFERENCE TRANSFER", "Choose a transfer mode for the two frames"))
-        val modeGroup = RadioGroup(this).apply {
+        page.addView(sectionHeading("REFERENCE TRANSFER", "Copy the reference look while protecting identity"))
+        page.addView(TextView(this).apply {
+            text = "Selected: background • lighting • colour grading • pose • camera angle • clothes"
+            textSize = 12f
+            setTextColor(Color.rgb(190, 210, 232))
+            setPadding(dp(4), dp(6), dp(4), dp(8))
+        })
+        val identityLock = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
-            val style = RadioButton(this@MainActivity).apply {
-                text = "Style only (preserve face and pose)"
+            val locked = RadioButton(this@MainActivity).apply {
+                text = "Face aur body bilkul same (identity lock)"
                 id = View.generateViewId()
                 isChecked = true
                 setTextColor(Color.WHITE)
             }
-            val full = RadioButton(this@MainActivity).apply {
-                text = "Style + pose + background"
-                id = View.generateViewId()
-                setTextColor(Color.WHITE)
-            }
-            addView(style)
-            addView(full)
-            setOnCheckedChangeListener { _, checkedId ->
-                transferMode = if (checkedId == full.id) "STYLE_POSE_BACKGROUND" else "STYLE_ONLY"
-            }
+            addView(locked)
         }
-        page.addView(modeGroup)
+        page.addView(identityLock)
         val prompt = EditText(this).apply {
-            hint = "Optional instruction: natural DSLR light, soft bokeh..."
+            hint = "Optional: describe the exact reference look..."
             setHintTextColor(Color.LTGRAY)
             setTextColor(Color.WHITE)
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -389,8 +386,21 @@ class MainActivity : ComponentActivity() {
             when {
                 original == null -> toast("Pehle Photo 1 select karein")
                 referencePhoto == null -> toast("Photo 2 reference select karein")
-                else -> status.text = "Photos selected • $transferMode • On-device AI model is not integrated yet."
+                else -> status.text = "Both photos ready • Identity lock ON • Style transfer available; scene edits need AI model."
             }
+        })
+        page.addView(actionButton("Apply Reference Lighting + Colour") {
+            if (original == null || referencePhoto == null) {
+                toast("Pehle Photo 1 aur Photo 2 select karein")
+            } else {
+                applyReferenceLook()
+            }
+        }.apply { isAllCaps = false })
+        page.addView(TextView(this).apply {
+            text = "Identity lock keeps the source pixels and body shape intact. Background, pose, camera-angle and clothing replacement require a generative AI model; they are not falsely simulated."
+            textSize = 11f
+            setTextColor(Color.rgb(166, 174, 190))
+            setPadding(dp(4), dp(6), dp(4), dp(8))
         })
 
         page.addView(sectionHeading("MANUAL EDITING", "Fine-tune your photo"))
@@ -517,6 +527,62 @@ class MainActivity : ComponentActivity() {
         wrap.addView(title)
         wrap.addView(seek)
         return wrap
+    }
+
+    // Matches global colour and luminance statistics from the reference photo.
+    // It deliberately does not alter facial geometry, body shape, pose or clothing.
+    private fun applyReferenceLook() {
+        val source = original ?: return
+        val reference = referencePhoto ?: return
+        fun channelStats(bitmap: Bitmap): Pair<DoubleArray, DoubleArray> {
+            val step = maxOf(1, maxOf(bitmap.width, bitmap.height) / 256)
+            val sums = DoubleArray(3)
+            val squares = DoubleArray(3)
+            var count = 0
+            var y = 0
+            while (y < bitmap.height) {
+                var x = 0
+                while (x < bitmap.width) {
+                    val pixel = bitmap.getPixel(x, y)
+                    val values = doubleArrayOf(Color.red(pixel).toDouble(), Color.green(pixel).toDouble(), Color.blue(pixel).toDouble())
+                    for (i in 0..2) {
+                        sums[i] += values[i]
+                        squares[i] += values[i] * values[i]
+                    }
+                    count++
+                    x += step
+                }
+                y += step
+            }
+            val means = DoubleArray(3) { sums[it] / count.coerceAtLeast(1) }
+            val deviations = DoubleArray(3) {
+                kotlin.math.sqrt((squares[it] / count.coerceAtLeast(1) - means[it] * means[it]).coerceAtLeast(1.0))
+            }
+            return means to deviations
+        }
+        val (sourceMean, sourceStd) = channelStats(source)
+        val (referenceMean, referenceStd) = channelStats(reference)
+        val count = source.width.toLong() * source.height.toLong()
+        if (count > Int.MAX_VALUE) return toast("Image is too large to process safely")
+        val input = IntArray(count.toInt())
+        source.getPixels(input, 0, source.width, 0, 0, source.width, source.height)
+        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        for (index in input.indices) {
+            val pixel = input[index]
+            val old = intArrayOf(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+            val mapped = IntArray(3) { channel ->
+                val normalized = (old[channel] - sourceMean[channel]) / sourceStd[channel]
+                (referenceMean[channel] + normalized * referenceStd[channel] * 0.85)
+                    .toInt().coerceIn(0, 255)
+            }
+            input[index] = Color.argb(Color.alpha(pixel), mapped[0], mapped[1], mapped[2])
+        }
+        output.setPixels(input, 0, source.width, 0, 0, source.width, source.height)
+        val previous = rendered
+        rendered = output
+        preview.setImageBitmap(output)
+        if (previous !== original && previous !== referencePhoto && previous !== output) previous?.recycle()
+        status.text = "Reference colour + lighting matched • Face/body geometry preserved • Scene edits need AI model"
     }
 
     private fun adjustedBitmap(): Bitmap? {
