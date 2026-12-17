@@ -102,20 +102,27 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val brandMark = ImageView(this).apply {
+            setImageResource(R.drawable.ic_ghost_dslr)
+            contentDescription = "Ghost DSLR Studio logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        topBar.addView(brandMark, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
         val brand = TextView(this).apply {
-            text = "GHOST DSLR"
-            textSize = 21f
+            text = "GHOST DSLR\\nSTUDIO"
+            textSize = 19f
+            setLineSpacing(-dp(2).toFloat(), 1f)
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         val version = TextView(this).apply {
-            text = "STUDIO  •  BETA"
+            text = "AI MODEL PENDING"
             textSize = 10f
             setTextColor(Color.rgb(170, 178, 196))
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(35, 41, 55))
+                setColor(Color.rgb(31, 54, 76))
                 cornerRadius = dp(18).toFloat()
             }
         }
