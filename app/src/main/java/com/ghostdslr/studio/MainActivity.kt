@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
 
         page.addView(sectionHeading("REFERENCE TRANSFER", "Copy the reference look while protecting identity"))
         page.addView(TextView(this).apply {
-            text = "Selected: background • lighting • colour grading • pose • camera angle • clothes"
+            text = "Current tool: reference colour + lighting only. Pose, background and clothing transfer need a separate generative model."
             textSize = 12f
             setTextColor(Color.rgb(190, 210, 232))
             setPadding(dp(4), dp(6), dp(4), dp(8))
@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
             when {
                 original == null -> toast("Pehle Photo 1 select karein")
                 referencePhoto == null -> toast("Photo 2 reference select karein")
-                else -> status.text = "Both photos ready • Identity lock ON • Style transfer available; scene edits need AI model."
+                else -> status.text = "Both photos ready • Identity lock ON • Colour + lighting match available. Pose/background/clothing transfer is not active yet."
             }
         })
         page.addView(actionButton("Apply Reference Lighting + Colour") {
@@ -582,7 +582,7 @@ class MainActivity : ComponentActivity() {
         rendered = output
         preview.setImageBitmap(output)
         if (previous !== original && previous !== referencePhoto && previous !== output) previous?.recycle()
-        status.text = "Reference colour + lighting matched • Face/body geometry preserved • Scene edits need AI model"
+        status.text = "Reference colour + lighting matched • Original face/body geometry preserved • Pose/background/clothing unchanged (generative model pending)"
     }
 
     private fun adjustedBitmap(): Bitmap? {
