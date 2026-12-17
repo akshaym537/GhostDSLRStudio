@@ -203,6 +203,18 @@ class MainActivity : ComponentActivity() {
             }
             aiToolsGrid.addView(row)
         }
+
+        fun addAiToolSingle(label: String, action: () -> Unit) {
+            aiToolsGrid.addView(actionButton(label, action).apply {
+                textSize = 12f
+                isAllCaps = false
+                minHeight = dp(64)
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(70)
+            ).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
+        }
         addAiToolRow("🌈  PHOTOCHROM" to {
             val source = original
             if (source == null) {
@@ -241,10 +253,11 @@ class MainActivity : ComponentActivity() {
                     toast("Auto Colour failed: ${error.message ?: "processing error"}")
                 }
             }
-        }, "🪄  AI PROMPT EDIT" to {
+        })
+        addAiToolSingle("🪄  AI PROMPT EDIT") {
             picker.launch("image/*")
             toast("Photo select karke neeche AI Photo Edit prompt use karein")
-        })
+        }
         addAiToolRow("🧍  PORTRAIT BLUR" to {
             val source = original
             if (source == null) {
