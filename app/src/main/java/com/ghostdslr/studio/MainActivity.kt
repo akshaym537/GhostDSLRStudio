@@ -86,76 +86,200 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildUi() {
-        val content = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 12)
-            setBackgroundColor(Color.rgb(15, 17, 23))
+            setPadding(dp(18), dp(16), dp(18), dp(28))
+            setBackgroundColor(Color.rgb(12, 14, 20))
         }
-        val heading = TextView(this).apply {
-            text = "GHOST DSLR STUDIO"
-            textSize = 22f
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = TextView(this).apply {
+            text = "GHOST DSLR"
+            textSize = 21f
             setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 8)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        status = TextView(this).apply {
-            text = "Choose a photo to start editing"
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
+        val version = TextView(this).apply {
+            text = "STUDIO  •  BETA"
+            textSize = 10f
+            setTextColor(Color.rgb(170, 178, 196))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(35, 41, 55))
+                cornerRadius = dp(18).toFloat()
+            }
+        }
+        topBar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        topBar.addView(version)
+        page.addView(topBar)
+        page.addView(TextView(this).apply {
+            text = "Your mobile photo studio"
+            textSize = 13f
+            setTextColor(Color.rgb(166, 174, 190))
+            setPadding(0, dp(4), 0, dp(16))
+        })
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(43, 55, 82), Color.rgb(24, 29, 43))
+            ).apply { cornerRadius = dp(20).toFloat() }
+        }
+        hero.addView(TextView(this).apply {
+            text = "CREATE. REFINE. SAVE."
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(Color.rgb(190, 207, 255))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Make every photo\nfeel like a DSLR shot."
+            textSize = 24f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Natural colour • Clean details • Original-safe edits"
+            textSize = 12f
+            setTextColor(Color.rgb(205, 211, 224))
+        })
+        page.addView(hero)
+        page.addView(sectionHeading("WORKSPACE", "Choose what you want to do"))
+
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = panelBackground()
         }
         preview = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.rgb(28, 31, 40))
+            setBackgroundColor(Color.rgb(22, 26, 35))
             contentDescription = "Edited photo preview"
         }
-        content.addView(heading)
-        content.addView(status)
-        content.addView(preview, LinearLayout.LayoutParams(-1, 260))
-        content.addView(actionButton("Choose Photo 1 • Person / Source") { picker.launch("image/*") })
-        content.addView(actionButton("Choose Photo 2 • Reference") { referencePicker.launch("image/*") })
-        val transferHeading = TextView(this).apply {
-            text = "TWO-PHOTO REFERENCE TRANSFER"
-            textSize = 17f
-            setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 6)
+        previewCard.addView(preview, LinearLayout.LayoutParams(-1, dp(210)))
+        status = TextView(this).apply {
+            text = "No photo selected yet"
+            textSize = 12f
+            setTextColor(Color.rgb(181, 190, 207))
+            setPadding(dp(4), dp(10), dp(4), dp(4))
         }
-        content.addView(transferHeading)
+        previewCard.addView(status)
+        page.addView(previewCard)
+
+        page.addView(sectionHeading("PHOTO TOOLS", "Start with a photo"))
+        page.addView(actionButton("  Open Photo Editor  •  Choose Photo") { picker.launch("image/*") }.apply {
+            textSize = 14f
+            isAllCaps = false
+        })
+        page.addView(actionButton("  Two-Photo Reference Transfer") {
+            if (original == null) picker.launch("image/*") else referencePicker.launch("image/*")
+            toast("Select Photo 1 first, then choose the reference photo")
+        }.apply { textSize = 14f; isAllCaps = false })
+        page.addView(actionButton("  AI Photo Create  •  Coming soon") {
+            toast("AI image generation is not connected yet")
+        }.apply { textSize = 14f; isAllCaps = false })
+
+        page.addView(sectionHeading("REFERENCE TRANSFER", "Match the look of another photo"))
+        page.addView(actionButton("Choose Photo 1 • Person / Source") { picker.launch("image/*") })
+        page.addView(actionButton("Choose Photo 2 • Style Reference") { referencePicker.launch("image/*") })
         val modeGroup = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
-            val style = RadioButton(this@MainActivity).apply { text = "Style only (face and pose preserved)"; id = View.generateViewId(); isChecked = true; setTextColor(Color.WHITE) }
-            val full = RadioButton(this@MainActivity).apply { text = "Style + pose + background"; id = View.generateViewId(); setTextColor(Color.WHITE) }
-            addView(style); addView(full)
-            setOnCheckedChangeListener { group, checkedId -> transferMode = if (checkedId == full.id) "STYLE_POSE_BACKGROUND" else "STYLE_ONLY" }
+            val style = RadioButton(this@MainActivity).apply {
+                text = "Style only (preserve face and pose)"
+                id = View.generateViewId()
+                isChecked = true
+                setTextColor(Color.WHITE)
+            }
+            val full = RadioButton(this@MainActivity).apply {
+                text = "Style + pose + background"
+                id = View.generateViewId()
+                setTextColor(Color.WHITE)
+            }
+            addView(style)
+            addView(full)
+            setOnCheckedChangeListener { _, checkedId ->
+                transferMode = if (checkedId == full.id) "STYLE_POSE_BACKGROUND" else "STYLE_ONLY"
+            }
         }
-        content.addView(modeGroup)
+        page.addView(modeGroup)
         val prompt = EditText(this).apply {
-            hint = "Optional instruction (e.g. natural DSLR lighting, soft bokeh)"
+            hint = "Optional instruction: natural DSLR light, soft bokeh..."
             setHintTextColor(Color.LTGRAY)
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(35, 38, 48))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(Color.rgb(31, 36, 48))
             minLines = 2
         }
-        content.addView(prompt)
-        content.addView(actionButton("Check Transfer Inputs") {
+        page.addView(prompt)
+        page.addView(actionButton("Validate Reference Photos") {
             when {
                 original == null -> toast("Pehle Photo 1 select karein")
                 referencePhoto == null -> toast("Photo 2 reference select karein")
-                else -> status.text = "Both photos ready • $transferMode • AI model/backend integration is still required; no fake result will be shown."
+                else -> status.text = "Photos selected • $transferMode • AI model/backend is not connected yet."
             }
         })
-        content.addView(sliderRow("Exposure", -60, 60, 0) { exposure = it; render() })
-        content.addView(sliderRow("Contrast", 50, 160, 100) { contrast = it; render() })
-        content.addView(sliderRow("Saturation", 0, 180, 100) { saturation = it; render() })
-        content.addView(sliderRow("Warmth", -40, 40, 0) { warmth = it; render() })
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        page.addView(sectionHeading("MANUAL EDITING", "Fine-tune your photo"))
+        page.addView(sliderRow("Exposure", -60, 60, 0) { exposure = it; render() })
+        page.addView(sliderRow("Contrast", 50, 160, 100) { contrast = it; render() })
+        page.addView(sliderRow("Saturation", 0, 180, 100) { saturation = it; render() })
+        page.addView(sliderRow("Warmth", -40, 40, 0) { warmth = it; render() })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         actions.addView(actionButton("Original") { showOriginal() }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(actionButton("Reset") { reset() }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(actionButton("Save") { savePhoto() }, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(actions)
-        val scroll = ScrollView(this).apply { addView(content) }
-        setContentView(scroll)
+        actions.addView(actionButton("Save Photo") { savePhoto() }, LinearLayout.LayoutParams(0, -2, 1.2f))
+        page.addView(actions)
+        page.addView(TextView(this).apply {
+            text = "GHOST DSLR STUDIO  •  Original photo is never overwritten"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(123, 132, 150))
+            setPadding(0, dp(20), 0, dp(6))
+        })
+
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+        })
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun panelBackground() = android.graphics.drawable.GradientDrawable().apply {
+        setColor(Color.rgb(24, 28, 38))
+        cornerRadius = dp(16).toFloat()
+        setStroke(dp(1), Color.rgb(47, 54, 70))
+    }
+
+    private fun sectionHeading(title: String, subtitle: String): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(20), 0, dp(8))
+        }
+        wrap.addView(TextView(this).apply {
+            text = title
+            textSize = 10f
+            letterSpacing = 0.14f
+            setTextColor(Color.rgb(151, 174, 225))
+        })
+        wrap.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(3), 0, 0)
+        })
+        return wrap
     }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
