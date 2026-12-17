@@ -136,124 +136,82 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(4), 0, dp(16))
         })
 
-        page.addView(TextView(this).apply {
-            text = "PRO CAMERA  •  AI CELL  •  PHOTO EDITOR"
-            textSize = 10f
-            letterSpacing = 0.18f
+        val primaryActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(0, 200, 255))
-            setPadding(0, dp(8), 0, dp(16))
-        })
-
-        val dashboard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(16), dp(14), dp(16))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(8, 29, 48), Color.rgb(13, 17, 27), Color.rgb(4, 12, 22))
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(2), Color.rgb(0, 170, 245))
-            }
         }
-        dashboard.addView(TextView(this).apply {
-            text = "♛  AKSHAY MANE  ♛"
-            textSize = 21f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.12f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-            setTextColor(Color.rgb(226, 239, 255))
-        })
-        dashboard.addView(TextView(this).apply {
-            text = "GHOST DSLR STUDIO"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.20f
-            setTextColor(Color.rgb(0, 200, 255))
-            setPadding(0, dp(5), 0, dp(4))
-        })
-        dashboard.addView(TextView(this).apply {
-            text = "✦  CAPTURE  •  CREATE  •  REFINE  ✦"
-            textSize = 9f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.12f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, 0, 0, dp(14))
-        })
-        dashboard.addView(actionButton("📷   OPEN DSLR CAMERA") {
+        primaryActions.addView(actionButton("📷\\nCAMERA") {
             startActivity(android.content.Intent(this, CameraActivity::class.java))
-        }.apply { textSize = 15f; isAllCaps = false })
-        page.addView(dashboard)
+        }.apply {
+            textSize = 17f
+            isAllCaps = false
+            setPadding(dp(4), dp(18), dp(4), dp(18))
+        }, LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginEnd = dp(7) })
+        primaryActions.addView(actionButton("✏️\\nEDITING") {
+            picker.launch("image/*")
+        }.apply {
+            textSize = 17f
+            isAllCaps = false
+            setPadding(dp(4), dp(18), dp(4), dp(18))
+        }, LinearLayout.LayoutParams(0, dp(112), 1f).apply { marginStart = dp(7) })
+        page.addView(primaryActions)
 
-        page.addView(sectionHeading("CAMERA MODES", "Choose your shooting style"))
-        val modeGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val modeRows = listOf(
-            listOf("📷" to "PHOTO", "🎛" to "PRO MODE", "👤" to "PORTRAIT"),
-            listOf("🌙" to "NIGHT", "◈" to "HDR", "🔍" to "MACRO"),
-            listOf("🎥" to "VIDEO", "✦" to "AI CELL", "✨" to "PHOTO EDIT")
-        )
-        modeRows.forEach { items ->
+        page.addView(sectionHeading("AI TOOLS", "Har tool ka alag button"))
+        val aiToolsGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun addAiToolRow(first: Pair<String, () -> Unit>, second: Pair<String, () -> Unit>) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            items.forEach { (symbol, label) ->
-                row.addView(dashboardTile(symbol, label) {
-                    when (label) {
-                        "PHOTO", "PRO MODE", "PORTRAIT", "NIGHT", "HDR", "MACRO", "VIDEO", "AI CELL" ->
-                            startActivity(android.content.Intent(this, CameraActivity::class.java))
-                        else -> picker.launch("image/*")
-                    }
-                }, LinearLayout.LayoutParams(0, dp(94), 1f).apply {
+            listOf(first, second).forEach { (label, action) ->
+                row.addView(actionButton(label, action).apply {
+                    textSize = 12f
+                    isAllCaps = false
+                    minHeight = dp(64)
+                }, LinearLayout.LayoutParams(0, dp(70), 1f).apply {
                     setMargins(dp(3), dp(3), dp(3), dp(3))
                 })
             }
-            modeGrid.addView(row)
+            aiToolsGrid.addView(row)
         }
-        page.addView(modeGrid)
+        addAiToolRow("✨  AUTO COLOUR" to {
+            val source = original
+            if (source == null) {
+                picker.launch("image/*")
+                toast("Photo select karne ke baad Auto Colour dabayein")
+            } else {
+                try {
+                    val result = autoColourBitmap(source)
+                    val previous = rendered
+                    rendered = result
+                    preview.setImageBitmap(result)
+                    if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+                    status.text = "Auto Colour applied • Original preserved"
+                } catch (error: OutOfMemoryError) {
+                    toast("Photo bahut badi hai. Chhoti image try karein.")
+                } catch (error: Exception) {
+                    toast("Auto Colour failed: ${error.message ?: "processing error"}")
+                }
+            }
+        }, "🪄  AI PROMPT EDIT" to {
+            picker.launch("image/*")
+            toast("Photo select karke neeche AI Photo Edit prompt use karein")
+        })
+        addAiToolRow("🧍  PORTRAIT BLUR" to {
+            startActivity(android.content.Intent(this, CameraActivity::class.java).putExtra("open_mode", "PORTRAIT"))
+        }, "🔍  4X SUPER ZOOM" to {
+            toast("4X model download aur inference status neeche Super Zoom section mein hai")
+        })
+        addAiToolRow("🌄  BACKGROUND AI" to {
+            toast("Background replacement ke liye generative AI model abhi integrate nahi hua")
+        }, "🧥  POSE / OUTFIT AI" to {
+            toast("Pose aur outfit transfer ke liye generative AI model abhi integrate nahi hua")
+        })
+        addAiToolRow("🎨  REFERENCE MATCH" to {
+            if (original == null) picker.launch("image/*") else referencePicker.launch("image/*")
+            toast("Photo 1 aur reference photo select karein")
+        }, "✨  AI PHOTO CREATE" to {
+            toast("On-device image generation model abhi integrate nahi hua")
+        })
+        page.addView(aiToolsGrid)
 
-        page.addView(sectionHeading("QUICK TOOLS", "Your studio shortcuts"))
-        val quickTools = TextView(this).apply {
-            text = "▣  RAW / DNG       ◷  TIMER       ▤  BURST       #  GRID\n\n⌖  LEVEL       ⚡  FLASH       WB  WHITE BALANCE"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(218, 237, 255))
-            setPadding(dp(12), dp(18), dp(12), dp(18))
-            background = panelBackground()
-        }
-        page.addView(quickTools)
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(43, 55, 82), Color.rgb(24, 29, 43))
-            ).apply { cornerRadius = dp(20).toFloat() }
-        }
-        hero.addView(TextView(this).apply {
-            text = "CREATE. REFINE. SAVE."
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(190, 207, 255))
-        })
-        hero.addView(TextView(this).apply {
-            text = "Make every photo\nfeel like a DSLR shot."
-            textSize = 24f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(8), 0, dp(8))
-        })
-        hero.addView(TextView(this).apply {
-            text = "Natural colour • Clean details • Original-safe edits"
-            textSize = 12f
-            setTextColor(Color.rgb(205, 211, 224))
-        })
-        page.addView(hero)
-        page.addView(actionButton("📷  OPEN GHOST DSLR CAMERA") {
-            startActivity(android.content.Intent(this, CameraActivity::class.java))
-        }.apply {
-            textSize = 15f
-            isAllCaps = false
-        })
-        page.addView(sectionHeading("WORKSPACE", "Choose what you want to do"))
 
         page.addView(sectionHeading("TWO PHOTO FRAMES", "Photo 1 is your person • Photo 2 is your reference"))
         val frames = LinearLayout(this).apply {
