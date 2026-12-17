@@ -18,3 +18,7 @@ Portrait segmentation, depth-aware background blur, hair-edge refinement, crop/r
 ## AI architecture direction
 
 Ghost DSLR Studio is planned to use **on-device AI**; a VPS or hosted inference API is not required. Internet may be used to download verified model files, but user photos and prompts must stay on the phone during inference. The on-device model and AI editing pipeline are not implemented yet. See [On-device AI roadmap](docs/ON_DEVICE_AI_ROADMAP.md).
+
+## Branding and dashboard
+- Ghost DSLR camera-lens mark is used in the app header and Android launcher.
+- Dashboard uses a dark studio theme with blue accents and clearly labels the AI model as pending until a real on-device model is integrated.
