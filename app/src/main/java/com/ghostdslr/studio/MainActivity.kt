@@ -232,7 +232,7 @@ class MainActivity : ComponentActivity() {
             when {
                 original == null -> toast("Pehle photo upload karein")
                 aiPrompt.text.toString().trim().isEmpty() -> toast("Photo edit ke liye instruction likhein")
-                else -> toast("Prompt ready hai. Actual AI editing ke liye image-editing model/backend connect karna baaki hai.")
+                else -> toast("Prompt ready hai. On-device AI model abhi integrate nahi hua hai.")
             }
         }.apply {
             isAllCaps = false
@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
             toast("Select Photo 1 first, then choose the reference photo")
         }.apply { textSize = 14f; isAllCaps = false })
         page.addView(actionButton("  AI Photo Create  •  Coming soon") {
-            toast("AI image generation is not connected yet")
+            toast("On-device AI image generation model abhi integrate nahi hua hai")
         }.apply { textSize = 14f; isAllCaps = false })
 
         page.addView(sectionHeading("REFERENCE TRANSFER", "Choose a transfer mode for the two frames"))
@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
             when {
                 original == null -> toast("Pehle Photo 1 select karein")
                 referencePhoto == null -> toast("Photo 2 reference select karein")
-                else -> status.text = "Photos selected • $transferMode • AI model/backend is not connected yet."
+                else -> status.text = "Photos selected • $transferMode • On-device AI model is not integrated yet."
             }
         })
 
