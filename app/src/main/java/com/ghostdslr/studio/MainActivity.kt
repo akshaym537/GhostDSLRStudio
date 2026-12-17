@@ -212,6 +212,39 @@ class MainActivity : ComponentActivity() {
         previewCard.addView(status)
         page.addView(previewCard)
 
+        page.addView(sectionHeading("AI PHOTO EDIT", "Upload a photo and describe the changes"))
+        val aiPrompt = EditText(this).apply {
+            hint = "Describe your edit... e.g. Make this look like a natural DSLR portrait, soft background blur, balanced colours. Keep my face unchanged."
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setBackground(panelBackground())
+            minLines = 3
+            gravity = Gravity.TOP
+        }
+        page.addView(aiPrompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        page.addView(actionButton("＋  Add photo for AI edit") { picker.launch("image/*") }.apply {
+            isAllCaps = false
+            textSize = 14f
+        })
+        page.addView(actionButton("  Generate edited photo") {
+            when {
+                original == null -> toast("Pehle photo upload karein")
+                aiPrompt.text.toString().trim().isEmpty() -> toast("Photo edit ke liye instruction likhein")
+                else -> toast("Prompt ready hai. Actual AI editing ke liye image-editing model/backend connect karna baaki hai.")
+            }
+        }.apply {
+            isAllCaps = false
+            textSize = 14f
+        })
+        page.addView(TextView(this).apply {
+            text = "Flow: Upload photo → Write what to change → Generate → Preview result → Save"
+            textSize = 12f
+            setTextColor(Color.rgb(166, 174, 190))
+            setPadding(dp(4), dp(6), dp(4), dp(4))
+        })
+
         page.addView(sectionHeading("PHOTO TOOLS", "Start with a photo"))
         page.addView(actionButton("  Open Photo Editor  •  Choose Photo") { picker.launch("image/*") }.apply {
             textSize = 14f
