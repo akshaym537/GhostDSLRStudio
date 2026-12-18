@@ -8,6 +8,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.graphics.Matrix
+import android.util.Size
+import android.view.View
+import android.widget.FrameLayout
+import androidx.camera.core.ImageAnalysis
+import java.nio.ByteOrder
 import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
@@ -45,6 +51,8 @@ class CameraActivity : ComponentActivity() {
     private var portraitEnabled = false
     private var photochromEnabled = false
     private var photochromButton: Button? = null
+    private lateinit var photochromOverlay: ImageView
+    private var imageAnalysis: ImageAnalysis? = null
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -107,7 +115,9 @@ class CameraActivity : ComponentActivity() {
         photochromButton = smallButton("PHOTOCHROM OFF") {
             photochromEnabled = !photochromEnabled
             photochromButton?.text = if (photochromEnabled) "PHOTOCHROM ON" else "PHOTOCHROM OFF"
-            Toast.makeText(this, if (photochromEnabled) "Photochrom capture effect ON" else "Photochrom OFF", Toast.LENGTH_SHORT).show()
+            photochromOverlay.visibility = if (photochromEnabled) View.VISIBLE else View.GONE
+            startCamera()
+            Toast.makeText(this, if (photochromEnabled) "Live Photochrom preview ON" else "Photochrom OFF", Toast.LENGTH_SHORT).show()
         }
         root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(42)))
 
@@ -124,7 +134,16 @@ class CameraActivity : ComponentActivity() {
                 } else true
             }
         }
-        root.addView(viewFinder, LinearLayout.LayoutParams(-1, 0, 1f))
+        val previewFrame = FrameLayout(this)
+        previewFrame.addView(viewFinder, FrameLayout.LayoutParams(-1, -1))
+        photochromOverlay = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            alpha = 0.96f
+            isClickable = false
+        }
+        previewFrame.addView(photochromOverlay, FrameLayout.LayoutParams(-1, -1))
+        root.addView(previewFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
         proPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -242,8 +261,66 @@ class CameraActivity : ComponentActivity() {
                             extensions.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.BOKEH)
                         } else baseSelector
 
+                        imageAnalysis = if (photochromEnabled && !useBokeh) {
+                            ImageAnalysis.Builder()
+                                .setTargetResolution(Size(480, 360))
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                                .build().also { analysis ->
+                                    analysis.setAnalyzer(executor) { image ->
+                                        try {
+                                            val plane = image.planes[0]
+                                            val buffer = plane.buffer
+                                            val width = image.width
+                                            val height = image.height
+                                            val bytes = ByteArray(buffer.remaining())
+                                            buffer.get(bytes)
+                                            val pixels = IntArray(width * height)
+                                            for (y in 0 until height) {
+                                                val rowStart = y * plane.rowStride
+                                                for (x in 0 until width) {
+                                                    val offset = rowStart + x * plane.pixelStride
+                                                    if (offset + 2 < bytes.size) {
+                                                        val r = bytes[offset].toInt() and 0xff
+                                                        val g = bytes[offset + 1].toInt() and 0xff
+                                                        val b = bytes[offset + 2].toInt() and 0xff
+                                                        val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                                                        val shadow = (1f - luma).coerceIn(0f, 1f)
+                                                        val red = (35f + 220f * luma * luma).toInt().coerceIn(0, 255)
+                                                        val green = (45f + 190f * (1f - kotlin.math.abs(luma - 0.52f) * 1.7f)).toInt().coerceIn(0, 255)
+                                                        val blue = (70f + 180f * shadow).toInt().coerceIn(0, 255)
+                                                        pixels[y * width + x] = Color.rgb(red, green, blue)
+                                                    }
+                                                }
+                                            }
+                                            var bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+                                            val rotation = image.imageInfo.rotationDegrees
+                                            if (rotation != 0) {
+                                                val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+                                                val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                                                bitmap.recycle()
+                                                bitmap = rotated
+                                            }
+                                            runOnUiThread {
+                                                if (photochromEnabled && !isFinishing) {
+                                                    val previous = photochromOverlay.drawable
+                                                    photochromOverlay.setImageBitmap(bitmap)
+                                                    (previous as? android.graphics.drawable.BitmapDrawable)?.bitmap?.recycle()
+                                                } else bitmap.recycle()
+                                            }
+                                        } catch (_: Exception) {
+                                            // Keep the last valid preview frame if a frame cannot be processed.
+                                        } finally {
+                                            image.close()
+                                        }
+                                    }
+                                }
+                        } else null
+
                         provider.unbindAll()
-                        camera = provider.bindToLifecycle(this, activeSelector, preview, imageCapture)
+                        val useCases = mutableListOf<androidx.camera.core.UseCase>(preview, imageCapture!!)
+                        imageAnalysis?.let { useCases.add(it) }
+                        camera = provider.bindToLifecycle(this, activeSelector, *useCases.toTypedArray())
                         camera?.cameraControl?.enableTorch(torchEnabled)
 
                         if (portraitEnabled) {
