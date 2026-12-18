@@ -50,6 +50,7 @@ class CameraActivity : ComponentActivity() {
     private var portraitStatus: TextView? = null
     private var portraitToggleButton: Button? = null
     private var portraitEnabled = false
+    private var hardwarePortraitActive = false
     private var photochromEnabled = false
     private var photochromButton: Button? = null
     private lateinit var photochromOverlay: ImageView
@@ -214,7 +215,7 @@ class CameraActivity : ComponentActivity() {
 
     private fun buildAiPanel() {
         aiPanel.addView(label("PORTRAIT MODE • NATURAL BACKGROUND BLUR"))
-        aiPanel.addView(label("Uses the phone camera's supported Bokeh portrait extension."))
+        aiPanel.addView(label("Hardware Bokeh is used when supported. Otherwise, on-device person segmentation creates a blurred copy after capture."))
         portraitStatus = label("Portrait mode is checking camera support…")
         aiPanel.addView(portraitStatus)
         portraitToggleButton = smallButton("TURN PORTRAIT ON") {
@@ -265,8 +266,8 @@ class CameraActivity : ComponentActivity() {
                     try {
                         val extensions = extensionsFuture.get()
                         val useBokeh = portraitEnabled &&
-                            baseSelector == CameraSelector.DEFAULT_BACK_CAMERA &&
                             extensions.isExtensionAvailable(baseSelector, ExtensionMode.BOKEH)
+                        hardwarePortraitActive = useBokeh
                         val activeSelector = if (useBokeh) {
                             extensions.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.BOKEH)
                         } else baseSelector
@@ -337,7 +338,7 @@ class CameraActivity : ComponentActivity() {
                             portraitStatus?.text = if (useBokeh) {
                                 "PORTRAIT BOKEH ON • Hardware portrait effect active"
                             } else {
-                                "Hardware Bokeh is not available for this camera. Portrait blur is OFF; no fake effect applied."
+                                "SOFTWARE PORTRAIT READY • Capture saves the original plus an on-device blurred portrait copy. Live preview remains standard."
                             }
                         }
                     } catch (e: Exception) {
@@ -365,16 +366,125 @@ class CameraActivity : ComponentActivity() {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
                     val savedUri = result.savedUri
-                    if (photochromEnabled && savedUri != null) {
-                        applyPhotochromCopy(savedUri)
-                    } else {
-                        Toast.makeText(this@CameraActivity, "Photo saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
+                    when {
+                        portraitEnabled && !hardwarePortraitActive && savedUri != null ->
+                            applySoftwarePortraitCopy(savedUri)
+                        photochromEnabled && savedUri != null ->
+                            applyPhotochromCopy(savedUri)
+                        else ->
+                            Toast.makeText(this@CameraActivity, "Photo saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
                     }
                 }
                 override fun onError(exception: ImageCaptureException) {
                     Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
                 }
             })
+    }
+
+    /**
+     * Hardware Bokeh is preferred. On unsupported cameras, keep the original capture
+     * and create a separate portrait copy using ML Kit person segmentation on-device.
+     * The live preview is intentionally not described as blurred in this fallback mode.
+     */
+    private fun applySoftwarePortraitCopy(sourceUri: Uri) {
+        Thread {
+            var source: Bitmap? = null
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(sourceUri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                } ?: throw IllegalStateException("Could not inspect captured photo")
+
+                var sampleSize = 1
+                while (bounds.outWidth / sampleSize > 2048 ||
+                    bounds.outHeight / sampleSize > 2048) {
+                    sampleSize *= 2
+                }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                source = contentResolver.openInputStream(sourceUri)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                } ?: throw IllegalStateException("Could not decode captured photo")
+
+                val portraitInput = source
+                if (portraitInput.width < 256 || portraitInput.height < 256) {
+                    throw IllegalArgumentException("Photo is too small for portrait segmentation")
+                }
+                SelfieSegmentationEngine.createPortraitBlur(
+                    portraitInput,
+                    onSuccess = { portraitBitmap ->
+                        try {
+                            val values = ContentValues().apply {
+                                put(MediaStore.Images.Media.DISPLAY_NAME,
+                                    "GhostDSLR_Portrait_${System.currentTimeMillis()}.jpg")
+                                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GhostDSLRStudio")
+                            }
+                            val target = contentResolver.insert(
+                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+                            ) ?: throw IllegalStateException("Could not create portrait image")
+                            val saved = contentResolver.openOutputStream(target)?.use { stream ->
+                                portraitBitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream)
+                            } ?: false
+                            if (!saved) {
+                                contentResolver.delete(target, null, null)
+                                throw IllegalStateException("Could not save portrait image")
+                            }
+                            runOnUiThread {
+                                Toast.makeText(
+                                    this,
+                                    "Original + Software Portrait copy saved • Pictures/GhostDSLRStudio",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                Toast.makeText(
+                                    this,
+                                    "Original saved; portrait copy failed: ${error.message ?: "save error"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        } finally {
+                            portraitBitmap.recycle()
+                            source?.recycle()
+                            source = null
+                        }
+                    },
+                    onFailure = { error ->
+                        runOnUiThread {
+                            Toast.makeText(
+                                this,
+                                "Original saved; portrait segmentation failed: ${error.message ?: "processing error"}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        source?.recycle()
+                        source = null
+                    }
+                )
+            } catch (error: OutOfMemoryError) {
+                source?.recycle()
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Original saved; not enough memory to create portrait copy",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (error: Exception) {
+                source?.recycle()
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Original saved; portrait copy failed: ${error.message ?: "processing error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
     }
 
     private fun applyPhotochromCopy(sourceUri: Uri) {
