@@ -20,6 +20,76 @@ object SelfieSegmentationEngine {
 
     private val segmenter by lazy { Segmentation.getClient(options) }
 
+    // A separate STREAM_MODE client is used only for the live preview fallback.
+    private val previewOptions = SelfieSegmenterOptions.Builder()
+        .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
+        .enableRawSizeMask()
+        .build()
+    private val previewSegmenter by lazy { Segmentation.getClient(previewOptions) }
+
+    /**
+     * Produces one low-resolution live preview frame with the detected person sharp
+     * and the background softened. Caller controls frame rate and owns the input bitmap.
+     */
+    fun createLivePortraitFrame(
+        source: Bitmap,
+        onSuccess: (Bitmap) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (source.width < 128 || source.height < 128) {
+            onFailure(IllegalArgumentException("Preview frame is too small"))
+            return
+        }
+        previewSegmenter.process(InputImage.fromBitmap(source, 0))
+            .addOnSuccessListener { mask ->
+                try {
+                    val maskBitmap = maskToBitmap(mask)
+                    val scaledMask = if (maskBitmap.width == source.width &&
+                        maskBitmap.height == source.height) maskBitmap
+                    else Bitmap.createScaledBitmap(maskBitmap, source.width, source.height, true)
+                        .also { if (it !== maskBitmap) maskBitmap.recycle() }
+
+                    val small = Bitmap.createScaledBitmap(
+                        source,
+                        (source.width / 9).coerceAtLeast(1),
+                        (source.height / 9).coerceAtLeast(1),
+                        true
+                    )
+                    val blurred = Bitmap.createScaledBitmap(small, source.width, source.height, true)
+                    small.recycle()
+
+                    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                    val sourceRow = IntArray(source.width)
+                    val blurRow = IntArray(source.width)
+                    val maskRow = IntArray(source.width)
+                    for (y in 0 until source.height) {
+                        source.getPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
+                        blurred.getPixels(blurRow, 0, source.width, 0, y, source.width, 1)
+                        scaledMask.getPixels(maskRow, 0, source.width, 0, y, source.width, 1)
+                        for (x in 0 until source.width) {
+                            val confidence = (Color.alpha(maskRow[x]) / 255f).coerceIn(0f, 1f)
+                            val foreground = confidence * confidence * (3f - 2f * confidence)
+                            val background = 1f - foreground
+                            val sharp = sourceRow[x]
+                            val soft = blurRow[x]
+                            sourceRow[x] = Color.rgb(
+                                (Color.red(sharp) * foreground + Color.red(soft) * background).toInt(),
+                                (Color.green(sharp) * foreground + Color.green(soft) * background).toInt(),
+                                (Color.blue(sharp) * foreground + Color.blue(soft) * background).toInt()
+                            )
+                        }
+                        output.setPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
+                    }
+                    blurred.recycle()
+                    scaledMask.recycle()
+                    onSuccess(output)
+                } catch (error: Exception) {
+                    onFailure(error)
+                }
+            }
+            .addOnFailureListener { error -> onFailure(error) }
+    }
+
     fun createPersonMask(
         source: Bitmap,
         onSuccess: (Bitmap) -> Unit,
@@ -115,5 +185,6 @@ object SelfieSegmentationEngine {
 
     fun close() {
         segmenter.close()
+        previewSegmenter.close()
     }
 }
