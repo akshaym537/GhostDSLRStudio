@@ -6,6 +6,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.SegmentationMask
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import java.util.concurrent.Executor
 
 /**
  * On-device person segmentation.
@@ -34,6 +35,7 @@ object SelfieSegmentationEngine {
     fun createLivePortraitFrame(
         source: Bitmap,
         blurStrength: Int = 12,
+        callbackExecutor: Executor,
         onSuccess: (Bitmap) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -42,7 +44,7 @@ object SelfieSegmentationEngine {
             return
         }
         previewSegmenter.process(InputImage.fromBitmap(source, 0))
-            .addOnSuccessListener { mask ->
+            .addOnSuccessListener(callbackExecutor) { mask ->
                 try {
                     val maskBitmap = maskToBitmap(mask)
                     val scaledMask = if (maskBitmap.width == source.width &&
@@ -88,7 +90,7 @@ object SelfieSegmentationEngine {
                     onFailure(error)
                 }
             }
-            .addOnFailureListener { error -> onFailure(error) }
+            .addOnFailureListener(callbackExecutor) { error -> onFailure(error) }
     }
 
     fun createPersonMask(
