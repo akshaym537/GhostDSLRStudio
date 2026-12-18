@@ -263,15 +263,23 @@ class MainActivity : ComponentActivity() {
                 SelfieSegmentationEngine.createPortraitBlur(
                     source,
                     onSuccess = { result ->
-                        val previous = rendered
-                        rendered = result
-                        preview.setImageBitmap(result)
-                        if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
-                        status.text = "Portrait blur applied • Person kept sharp • Original photo preserved"
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) {
+                                result.recycle()
+                                return@runOnUiThread
+                            }
+                            val previous = rendered
+                            rendered = result
+                            preview.setImageBitmap(result)
+                            if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+                            status.text = "Portrait blur applied • Person kept sharp • Original photo preserved"
+                        }
                     },
                     onFailure = { error ->
-                        status.text = "Portrait blur failed"
-                        toast("Portrait processing failed: ${error.message ?: "unknown error"}")
+                        runOnUiThread {
+                            status.text = "Portrait blur failed"
+                            toast("Portrait processing failed: ${error.message ?: "unknown error"}")
+                        }
                     }
                 )
             }
