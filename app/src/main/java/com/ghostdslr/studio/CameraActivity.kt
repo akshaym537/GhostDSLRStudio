@@ -229,6 +229,7 @@ class CameraActivity : ComponentActivity() {
         aiPanel.addView(portraitStatus)
         portraitToggleButton = smallButton("TURN PORTRAIT ON") {
             portraitEnabled = !portraitEnabled
+            portraitOverlay.visibility = View.GONE
             updatePortraitToggle()
             portraitStatus?.text = if (portraitEnabled) "Portrait Bokeh requested • Checking hardware support…" else "Portrait Bokeh OFF • Standard camera preview"
             startCamera()
@@ -376,9 +377,9 @@ class CameraActivity : ComponentActivity() {
                             if (portraitEnabled && !useBokeh) View.VISIBLE else View.GONE
                         if (portraitEnabled) {
                             portraitStatus?.text = if (useBokeh) {
-                                "PORTRAIT BOKEH ON • Hardware portrait effect active"
+                                "PORTRAIT BOKEH ON • Hardware live portrait effect active"
                             } else {
-                                "SOFTWARE PORTRAIT READY • Capture saves the original plus an on-device blurred portrait copy. Live preview remains standard."
+                                "SOFTWARE PORTRAIT LIVE • On-device AI keeps the detected person sharp and softens the background."
                             }
                         }
                     } catch (e: Exception) {
