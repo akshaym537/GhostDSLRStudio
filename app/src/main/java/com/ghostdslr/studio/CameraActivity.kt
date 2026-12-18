@@ -457,7 +457,7 @@ class CameraActivity : ComponentActivity() {
                         portraitEnabled && !hardwarePortraitActive && savedUri != null ->
                             applySoftwarePortraitCopy(savedUri)
                         photochromEnabled && savedUri != null ->
-                            applyPhotochromCopy(savedUri)
+                            applyPhotochromCopy(savedUri, photographicStyle)
                         else ->
                             Toast.makeText(this@CameraActivity, "Photo saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
                     }
