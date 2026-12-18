@@ -82,6 +82,7 @@ class CameraActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        portraitBlurStrength = savedInstanceState?.getInt("portrait_blur_strength", 12) ?: 12
         window.statusBarColor = android.graphics.Color.rgb(8, 12, 20)
         window.navigationBarColor = android.graphics.Color.rgb(8, 12, 20)
 
@@ -250,6 +251,11 @@ class CameraActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else permissionRequest.launch(Manifest.permission.CAMERA)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("portrait_blur_strength", portraitBlurStrength)
+        super.onSaveInstanceState(outState)
     }
 
     private fun buildProPanel() {
