@@ -59,6 +59,8 @@ class CameraActivity : ComponentActivity() {
     private var portraitStatus: TextView? = null
     private var portraitToggleButton: Button? = null
     private var portraitEnabled = false
+    private var portraitBlurStrength = 12
+    private var portraitApertureLabel = "f/2.8"
     private var hardwarePortraitActive = false
     private var photochromEnabled = false
     private var photographicStyle = "NATURAL"
@@ -80,6 +82,7 @@ class CameraActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        portraitBlurStrength = savedInstanceState?.getInt("portrait_blur_strength", 12) ?: 12
         window.statusBarColor = android.graphics.Color.rgb(8, 12, 20)
         window.navigationBarColor = android.graphics.Color.rgb(8, 12, 20)
 
@@ -250,6 +253,11 @@ class CameraActivity : ComponentActivity() {
         } else permissionRequest.launch(Manifest.permission.CAMERA)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("portrait_blur_strength", portraitBlurStrength)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun buildProPanel() {
         proPanel.addView(label("PRO CONTROLS • Hardware-supported"))
         proPanel.addView(label("Tap on preview to focus • Exposure compensation"))
@@ -284,6 +292,27 @@ class CameraActivity : ComponentActivity() {
         aiPanel.addView(label("Hardware Bokeh is used when supported. Otherwise, on-device person segmentation creates a blurred copy after capture."))
         portraitStatus = label("Portrait mode is checking camera support…")
         aiPanel.addView(portraitStatus)
+        aiPanel.addView(label("DEPTH CONTROL • Background blur"))
+        val blurValue = label("Blur strength: 12/20 • Aperture look: f/2.8")
+        aiPanel.addView(blurValue)
+        val blurSlider = SeekBar(this).apply { max = 20; progress = portraitBlurStrength }
+        blurSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                portraitBlurStrength = progress.coerceIn(1, 20)
+                portraitApertureLabel = when {
+                    portraitBlurStrength <= 4 -> "f/8"
+                    portraitBlurStrength <= 7 -> "f/5.6"
+                    portraitBlurStrength <= 10 -> "f/4"
+                    portraitBlurStrength <= 13 -> "f/2.8"
+                    portraitBlurStrength <= 16 -> "f/2"
+                    else -> "f/1.4"
+                }
+                blurValue.text = "Blur strength: $portraitBlurStrength/20 • Aperture look: $portraitApertureLabel"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        aiPanel.addView(blurSlider)
         portraitToggleButton = smallButton("TURN PORTRAIT ON") {
             portraitEnabled = !portraitEnabled
             portraitOverlay.visibility = View.GONE
@@ -353,6 +382,7 @@ class CameraActivity : ComponentActivity() {
                                                     portraitFrameInFlight.compareAndSet(false, true)) {
                                                     SelfieSegmentationEngine.createLivePortraitFrame(
                                                         frameBitmap,
+                                                        blurStrength = portraitBlurStrength,
                                                         onSuccess = { processed ->
                                                             frameBitmap.recycle()
                                                             portraitFrameInFlight.set(false)
@@ -555,6 +585,7 @@ class CameraActivity : ComponentActivity() {
                 }
                 SelfieSegmentationEngine.createPortraitBlur(
                     portraitInput,
+                    blurStrength = portraitBlurStrength,
                     onSuccess = { portraitBitmap ->
                         try {
                             val values = ContentValues().apply {
