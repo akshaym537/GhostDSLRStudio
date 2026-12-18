@@ -40,6 +40,7 @@ import androidx.camera.extensions.ExtensionMode
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class CameraActivity : ComponentActivity() {
@@ -69,6 +70,7 @@ class CameraActivity : ComponentActivity() {
     private lateinit var photochromOverlay: ImageView
     private lateinit var portraitOverlay: ImageView
     private val portraitFrameInFlight = AtomicBoolean(false)
+    private val analysisExecutor = Executors.newSingleThreadExecutor()
     private var imageAnalysis: ImageAnalysis? = null
 
     private val permissionRequest = registerForActivityResult(
@@ -253,6 +255,12 @@ class CameraActivity : ComponentActivity() {
         } else permissionRequest.launch(Manifest.permission.CAMERA)
     }
 
+    override fun onDestroy() {
+        imageAnalysis?.clearAnalyzer()
+        analysisExecutor.shutdown()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("portrait_blur_strength", portraitBlurStrength)
         super.onSaveInstanceState(outState)
@@ -383,6 +391,7 @@ class CameraActivity : ComponentActivity() {
                                                     SelfieSegmentationEngine.createLivePortraitFrame(
                                                         frameBitmap,
                                                         blurStrength = portraitBlurStrength,
+                                                        callbackExecutor = analysisExecutor,
                                                         onSuccess = { processed ->
                                                             frameBitmap.recycle()
                                                             portraitFrameInFlight.set(false)
