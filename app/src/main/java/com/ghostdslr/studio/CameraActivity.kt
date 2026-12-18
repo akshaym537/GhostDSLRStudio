@@ -36,6 +36,7 @@ import androidx.camera.extensions.ExtensionMode
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CameraActivity : ComponentActivity() {
     private lateinit var viewFinder: PreviewView
@@ -54,6 +55,8 @@ class CameraActivity : ComponentActivity() {
     private var photochromEnabled = false
     private var photochromButton: Button? = null
     private lateinit var photochromOverlay: ImageView
+    private lateinit var portraitOverlay: ImageView
+    private val portraitFrameInFlight = AtomicBoolean(false)
     private var imageAnalysis: ImageAnalysis? = null
 
     private val permissionRequest = registerForActivityResult(
@@ -145,6 +148,12 @@ class CameraActivity : ComponentActivity() {
             isClickable = false
         }
         previewFrame.addView(photochromOverlay, FrameLayout.LayoutParams(-1, -1))
+        portraitOverlay = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            isClickable = false
+        }
+        previewFrame.addView(portraitOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(previewFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
         proPanel = LinearLayout(this).apply {
@@ -272,14 +281,43 @@ class CameraActivity : ComponentActivity() {
                             extensions.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.BOKEH)
                         } else baseSelector
 
-                        imageAnalysis = if (photochromEnabled && !useBokeh) {
+                        imageAnalysis = if ((photochromEnabled || portraitEnabled) && !useBokeh) {
                             ImageAnalysis.Builder()
-                                .setTargetResolution(Size(480, 360))
+                                .setTargetResolution(if (portraitEnabled) Size(360, 270) else Size(480, 360))
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                                 .build().also { analysis ->
                                     analysis.setAnalyzer(executor) { image ->
                                         try {
+                                            if (portraitEnabled && !useBokeh) {
+                                                val frameBitmap = imageProxyToBitmap(image)
+                                                if (frameBitmap != null &&
+                                                    portraitFrameInFlight.compareAndSet(false, true)) {
+                                                    SelfieSegmentationEngine.createLivePortraitFrame(
+                                                        frameBitmap,
+                                                        onSuccess = { processed ->
+                                                            frameBitmap.recycle()
+                                                            portraitFrameInFlight.set(false)
+                                                            runOnUiThread {
+                                                                if (!isFinishing && portraitEnabled && !hardwarePortraitActive) {
+                                                                    val previous = portraitOverlay.drawable
+                                                                    portraitOverlay.setImageBitmap(processed)
+                                                                    portraitOverlay.visibility = View.VISIBLE
+                                                                    (previous as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                                                                        ?.takeIf { it !== processed }?.recycle()
+                                                                } else processed.recycle()
+                                                            }
+                                                        },
+                                                        onFailure = {
+                                                            frameBitmap.recycle()
+                                                            portraitFrameInFlight.set(false)
+                                                        }
+                                                    )
+                                                } else {
+                                                    frameBitmap?.recycle()
+                                                }
+                                                return@setAnalyzer
+                                            }
                                             val plane = image.planes[0]
                                             val buffer = plane.buffer
                                             val width = image.width
@@ -334,6 +372,8 @@ class CameraActivity : ComponentActivity() {
                         camera = provider.bindToLifecycle(this, activeSelector, *useCases.toTypedArray())
                         camera?.cameraControl?.enableTorch(torchEnabled)
 
+                        portraitOverlay.visibility =
+                            if (portraitEnabled && !useBokeh) View.VISIBLE else View.GONE
                         if (portraitEnabled) {
                             portraitStatus?.text = if (useBokeh) {
                                 "PORTRAIT BOKEH ON • Hardware portrait effect active"
@@ -350,6 +390,53 @@ class CameraActivity : ComponentActivity() {
                 Toast.makeText(this, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    /**
+     * Converts CameraX RGBA_8888 analysis frames to a small ARGB bitmap.
+     * Rotation and front-camera mirroring keep the overlay aligned with PreviewView.
+     */
+    private fun imageProxyToBitmap(image: androidx.camera.core.ImageProxy): Bitmap? {
+        return try {
+            val plane = image.planes.firstOrNull() ?: return null
+            val buffer = plane.buffer.duplicate()
+            val bytes = ByteArray(buffer.remaining())
+            buffer.get(bytes)
+            val pixels = IntArray(image.width * image.height)
+            for (y in 0 until image.height) {
+                val rowStart = y * plane.rowStride
+                for (x in 0 until image.width) {
+                    val offset = rowStart + x * plane.pixelStride
+                    if (offset + 2 < bytes.size) {
+                        val red = bytes[offset].toInt() and 0xff
+                        val green = bytes[offset + 1].toInt() and 0xff
+                        val blue = bytes[offset + 2].toInt() and 0xff
+                        pixels[y * image.width + x] = Color.rgb(red, green, blue)
+                    }
+                }
+            }
+            var bitmap = Bitmap.createBitmap(
+                pixels, image.width, image.height, Bitmap.Config.ARGB_8888
+            )
+            val matrix = Matrix().apply {
+                if (image.imageInfo.rotationDegrees != 0) {
+                    postRotate(image.imageInfo.rotationDegrees.toFloat())
+                }
+                if (cameraSelector == CameraSelector.DEFAULT_FRONT_CAMERA) {
+                    postScale(-1f, 1f)
+                }
+            }
+            if (!matrix.isIdentity) {
+                val transformed = Bitmap.createBitmap(
+                    bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+                )
+                bitmap.recycle()
+                bitmap = transformed
+            }
+            bitmap
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun takePhoto() {
