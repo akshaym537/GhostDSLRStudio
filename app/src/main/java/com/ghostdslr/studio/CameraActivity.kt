@@ -382,7 +382,7 @@ class CameraActivity : ComponentActivity() {
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                                 .build().also { analysis ->
-                                    analysis.setAnalyzer(executor) { image ->
+                                    analysis.setAnalyzer(analysisExecutor) { image ->
                                         try {
                                             if (portraitEnabled && !useBokeh) {
                                                 val frameBitmap = imageProxyToBitmap(image)
