@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
 import android.provider.MediaStore
 import android.view.Gravity
 import android.widget.Button
@@ -39,6 +43,8 @@ class CameraActivity : ComponentActivity() {
     private var currentMode = "PHOTO"
     private var portraitStatus: TextView? = null
     private var portraitEnabled = false
+    private var photochromEnabled = false
+    private var photochromButton: Button? = null
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -97,6 +103,13 @@ class CameraActivity : ComponentActivity() {
         modes.addView(smallButton("PRO") { showMode("PRO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
         modes.addView(smallButton("PORTRAIT") { showMode("PORTRAIT") }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(modes)
+
+        photochromButton = smallButton("PHOTOCHROM OFF") {
+            photochromEnabled = !photochromEnabled
+            photochromButton?.text = if (photochromEnabled) "PHOTOCHROM ON" else "PHOTOCHROM OFF"
+            Toast.makeText(this, if (photochromEnabled) "Photochrom capture effect ON" else "Photochrom OFF", Toast.LENGTH_SHORT).show()
+        }
+        root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(42)))
 
         viewFinder = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -264,12 +277,71 @@ class CameraActivity : ComponentActivity() {
         capture.takePicture(output, ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                    Toast.makeText(this@CameraActivity, "Photo saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
+                    val savedUri = result.savedUri
+                    if (photochromEnabled && savedUri != null) {
+                        applyPhotochromCopy(savedUri)
+                    } else {
+                        Toast.makeText(this@CameraActivity, "Photo saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
+                    }
                 }
                 override fun onError(exception: ImageCaptureException) {
                     Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
                 }
             })
+    }
+
+    private fun applyPhotochromCopy(sourceUri: Uri) {
+        Thread {
+            var bitmap: Bitmap? = null
+            try {
+                bitmap = contentResolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it) }
+                    ?: throw IllegalStateException("Could not read captured photo")
+                val output = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                val row = IntArray(bitmap.width)
+                for (y in 0 until bitmap.height) {
+                    bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+                    for (x in row.indices) {
+                        val pixel = row[x]
+                        val r = Color.red(pixel)
+                        val g = Color.green(pixel)
+                        val b = Color.blue(pixel)
+                        val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                        val shadow = (1f - luma).coerceIn(0f, 1f)
+                        val red = (35f + 220f * (luma * luma)).toInt().coerceIn(0, 255)
+                        val green = (45f + 190f * (1f - kotlin.math.abs(luma - 0.52f) * 1.7f)).toInt().coerceIn(0, 255)
+                        val blue = (70f + 180f * shadow).toInt().coerceIn(0, 255)
+                        row[x] = Color.rgb(red, green, blue)
+                    }
+                    output.setPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "GhostDSLR_Photochrom_${System.currentTimeMillis()}.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GhostDSLRStudio")
+                }
+                val target = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create Photochrom image")
+                contentResolver.openOutputStream(target)?.use { stream ->
+                    if (!output.compress(Bitmap.CompressFormat.JPEG, 96, stream)) {
+                        throw IllegalStateException("Could not encode Photochrom image")
+                    }
+                } ?: throw IllegalStateException("Could not save Photochrom image")
+                output.recycle()
+                runOnUiThread {
+                    Toast.makeText(this, "Original + Photochrom copy saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Original saved; Photochrom failed: ${e.message ?: "processing error"}", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: OutOfMemoryError) {
+                runOnUiThread {
+                    Toast.makeText(this, "Original saved; photo too large for Photochrom processing", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                bitmap?.recycle()
+            }
+        }.start()
     }
 
     private fun smallButton(textValue: String, action: () -> Unit) = Button(this).apply {
