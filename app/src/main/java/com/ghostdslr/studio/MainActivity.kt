@@ -963,7 +963,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun savePhoto() {
-        val edited = (rendered?.copy(Bitmap.Config.ARGB_8888, false) ?: adjustedBitmap()) ?: return toast("Choose a photo first")
+        val previewBitmap = rendered ?: return toast("Fine Tune preview is still processing. Please wait.")
+        val edited = previewBitmap.copy(Bitmap.Config.ARGB_8888, false)
+            ?: return toast("Could not prepare edited photo. Please try again.")
         val image = ImageView(this).apply {
             setImageBitmap(edited)
             scaleType = ImageView.ScaleType.FIT_CENTER
