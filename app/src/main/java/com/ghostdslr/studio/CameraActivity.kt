@@ -391,9 +391,9 @@ class CameraActivity : ComponentActivity() {
             var source: Bitmap? = null
             try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(sourceUri)?.use {
-                    BitmapFactory.decodeStream(it, null, bounds)
-                } ?: throw IllegalStateException("Could not inspect captured photo")
+                val boundsStream = contentResolver.openInputStream(sourceUri)
+                    ?: throw IllegalStateException("Could not open captured photo")
+                boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
 
                 var sampleSize = 1
                 while (bounds.outWidth / sampleSize > 2048 ||
@@ -409,6 +409,7 @@ class CameraActivity : ComponentActivity() {
                 } ?: throw IllegalStateException("Could not decode captured photo")
 
                 val portraitInput = source
+                    ?: throw IllegalStateException("Could not decode captured photo")
                 if (portraitInput.width < 256 || portraitInput.height < 256) {
                     throw IllegalArgumentException("Photo is too small for portrait segmentation")
                 }
