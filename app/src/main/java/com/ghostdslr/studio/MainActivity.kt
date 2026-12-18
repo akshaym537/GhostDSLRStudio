@@ -109,9 +109,9 @@ class MainActivity : ComponentActivity() {
         }
         topBar.addView(brandMark, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
         val brand = TextView(this).apply {
-            text = "GHOST DSLR\\nSTUDIO"
-            textSize = 19f
-            setLineSpacing(-dp(2).toFloat(), 1f)
+            text = "GHOST DSLR STUDIO"
+            textSize = 16f
+            maxLines = 1
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
@@ -127,7 +127,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         topBar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        topBar.addView(version)
         page.addView(topBar)
         page.addView(TextView(this).apply {
             text = "Your mobile photo studio"
@@ -174,14 +173,6 @@ class MainActivity : ComponentActivity() {
         primaryActions.addView(cameraFrame, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
         primaryActions.addView(editingFrame, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
         page.addView(primaryActions)
-
-        page.addView(actionButton("🧪  OPEN GHOST AI TEST LAB") {
-            startActivity(android.content.Intent(this, TestLabActivity::class.java))
-        }.apply {
-            isAllCaps = false
-            textSize = 14f
-            minHeight = dp(58)
-        })
 
         val aiFrame = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -319,6 +310,9 @@ class MainActivity : ComponentActivity() {
         }, "✨  AI PHOTO CREATE" to {
             toast("On-device image generation model abhi integrate nahi hua")
         })
+        addAiToolSingle("🧪  OPEN GHOST AI TEST LAB") {
+            startActivity(android.content.Intent(this, TestLabActivity::class.java))
+        }
         aiFrame.addView(aiToolsGrid)
         page.addView(aiFrame)
 
