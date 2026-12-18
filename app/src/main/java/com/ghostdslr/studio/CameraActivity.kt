@@ -53,6 +53,8 @@ class CameraActivity : ComponentActivity() {
     private var portraitEnabled = false
     private var hardwarePortraitActive = false
     private var photochromEnabled = false
+    private var photographicStyle = "NATURAL"
+    private val photographicStyles = listOf("NATURAL", "VIVID", "WARM", "COOL", "RICH")
     private var photochromButton: Button? = null
     private lateinit var photochromOverlay: ImageView
     private lateinit var portraitOverlay: ImageView
@@ -117,12 +119,14 @@ class CameraActivity : ComponentActivity() {
         modes.addView(smallButton("PORTRAIT") { showMode("PORTRAIT") }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(modes)
 
-        photochromButton = smallButton("PHOTOCHROM OFF") {
-            photochromEnabled = !photochromEnabled
-            photochromButton?.text = if (photochromEnabled) "PHOTOCHROM ON" else "PHOTOCHROM OFF"
+        photochromButton = smallButton("STYLE • NATURAL") {
+            val index = photographicStyles.indexOf(photographicStyle)
+            photographicStyle = photographicStyles[(index + 1) % photographicStyles.size]
+            photochromEnabled = photographicStyle != "NATURAL"
+            photochromButton?.text = "STYLE • $photographicStyle"
             photochromOverlay.visibility = if (photochromEnabled) View.VISIBLE else View.GONE
             startCamera()
-            Toast.makeText(this, if (photochromEnabled) "Live Photochrom preview ON" else "Photochrom OFF", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Photographic Style: $photographicStyle", Toast.LENGTH_SHORT).show()
         }
         root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(42)))
 
@@ -334,12 +338,7 @@ class CameraActivity : ComponentActivity() {
                                                         val r = bytes[offset].toInt() and 0xff
                                                         val g = bytes[offset + 1].toInt() and 0xff
                                                         val b = bytes[offset + 2].toInt() and 0xff
-                                                        val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                                                        val shadow = (1f - luma).coerceIn(0f, 1f)
-                                                        val red = (35f + 220f * luma * luma).toInt().coerceIn(0, 255)
-                                                        val green = (45f + 190f * (1f - kotlin.math.abs(luma - 0.52f) * 1.7f)).toInt().coerceIn(0, 255)
-                                                        val blue = (70f + 180f * shadow).toInt().coerceIn(0, 255)
-                                                        pixels[y * width + x] = Color.rgb(red, green, blue)
+                                                        pixels[y * width + x] = applyPhotographicStyle(r, g, b, photographicStyle)
                                                     }
                                                 }
                                             }
@@ -576,7 +575,7 @@ class CameraActivity : ComponentActivity() {
         }.start()
     }
 
-    private fun applyPhotochromCopy(sourceUri: Uri) {
+    private fun applyPhotochromCopy(sourceUri: Uri, style: String) {
         Thread {
             var bitmap: Bitmap? = null
             try {
@@ -591,17 +590,12 @@ class CameraActivity : ComponentActivity() {
                         val r = Color.red(pixel)
                         val g = Color.green(pixel)
                         val b = Color.blue(pixel)
-                        val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                        val shadow = (1f - luma).coerceIn(0f, 1f)
-                        val red = (35f + 220f * (luma * luma)).toInt().coerceIn(0, 255)
-                        val green = (45f + 190f * (1f - kotlin.math.abs(luma - 0.52f) * 1.7f)).toInt().coerceIn(0, 255)
-                        val blue = (70f + 180f * shadow).toInt().coerceIn(0, 255)
-                        row[x] = Color.rgb(red, green, blue)
+                        row[x] = applyPhotographicStyle(r, g, b, style)
                     }
                     output.setPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
                 }
                 val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "GhostDSLR_Photochrom_${System.currentTimeMillis()}.jpg")
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "GhostDSLR_${style}_${System.currentTimeMillis()}.jpg")
                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                     put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GhostDSLRStudio")
                 }
@@ -614,7 +608,7 @@ class CameraActivity : ComponentActivity() {
                 } ?: throw IllegalStateException("Could not save Photochrom image")
                 output.recycle()
                 runOnUiThread {
-                    Toast.makeText(this, "Original + Photochrom copy saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Original + $style style copy saved • Pictures/GhostDSLRStudio", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -628,6 +622,31 @@ class CameraActivity : ComponentActivity() {
                 bitmap?.recycle()
             }
         }.start()
+    }
+
+    /**
+     * Subtle photographic-style colour science. Presets adjust saturation, contrast
+     * and white balance while preserving luminance; NATURAL is a pixel-identical pass-through.
+     */
+    private fun applyPhotographicStyle(red: Int, green: Int, blue: Int, style: String): Int {
+        if (style == "NATURAL") return Color.rgb(red, green, blue)
+        val r = red.toFloat()
+        val g = green.toFloat()
+        val b = blue.toFloat()
+        val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        val (saturation, contrast, warmShift, coolShift) = when (style) {
+            "VIVID" -> floatArrayOf(1.24f, 1.035f, 0f, 0f)
+            "WARM" -> floatArrayOf(1.08f, 1.025f, 9f, -7f)
+            "COOL" -> floatArrayOf(1.06f, 1.025f, -6f, 9f)
+            "RICH" -> floatArrayOf(1.14f, 1.13f, 2f, -2f)
+            else -> floatArrayOf(1f, 1f, 0f, 0f)
+        }
+        fun channel(value: Float, shift: Float): Int {
+            val saturated = luma + (value - luma) * saturation
+            val contrasted = (saturated - 127.5f) * contrast + 127.5f + shift
+            return contrasted.toInt().coerceIn(0, 255)
+        }
+        return Color.rgb(channel(r, warmShift), channel(g, 0f), channel(b, coolShift))
     }
 
     private fun smallButton(textValue: String, action: () -> Unit) = Button(this).apply {
