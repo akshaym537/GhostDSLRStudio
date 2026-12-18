@@ -115,23 +115,25 @@ class CameraActivity : ComponentActivity() {
                 }
             }
 
-        val flashButton = topControl("ϟ") {
+        lateinit var flashButton: TextView
+        flashButton = topControl("ϟ") {
             flashMode = when (flashMode) {
                 ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
                 ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
                 else -> ImageCapture.FLASH_MODE_OFF
             }
             imageCapture?.flashMode = flashMode
-            (it as? TextView)?.text = when (flashMode) {
+            flashButton.text = when (flashMode) {
                 ImageCapture.FLASH_MODE_AUTO -> "Aϟ"
                 ImageCapture.FLASH_MODE_ON -> "ϟ"
                 else -> "ϟ̸"
             }
         }
         topBar.addView(flashButton)
-        val timerTop = topControl("◷") {
+        lateinit var timerTop: TextView
+        timerTop = topControl("◷") {
             timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 10; else -> 0 }
-            (it as? TextView)?.text = if (timerSeconds == 0) "◷" else "${timerSeconds}s"
+            timerTop.text = if (timerSeconds == 0) "◷" else "${timerSeconds}s"
             Toast.makeText(this, if (timerSeconds == 0) "Timer Off" else "Timer ${timerSeconds}s", Toast.LENGTH_SHORT).show()
         }
         topBar.addView(timerTop)
