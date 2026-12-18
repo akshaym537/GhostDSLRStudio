@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -45,7 +49,11 @@ class CameraActivity : ComponentActivity() {
     private var imageCapture: ImageCapture? = null
     private var camera: Camera? = null
     private var cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-    private var flashEnabled = false
+    private var flashMode = ImageCapture.FLASH_MODE_OFF
+    private var timerSeconds = 0
+    private var gridEnabled = false
+    private lateinit var gridOverlay: View
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var torchEnabled = false
     private var currentMode = "PHOTO"
     private var portraitStatus: TextView? = null
@@ -106,10 +114,18 @@ class CameraActivity : ComponentActivity() {
                 letterSpacing = 0.12f
             })
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        header.addView(smallButton("Flash Off") {
-            flashEnabled = !flashEnabled
-            imageCapture?.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-            Toast.makeText(this, if (flashEnabled) "Capture flash on" else "Capture flash off", Toast.LENGTH_SHORT).show()
+        header.addView(smallButton("Flash OFF") {
+            flashMode = when (flashMode) {
+                ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
+                ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+                else -> ImageCapture.FLASH_MODE_OFF
+            }
+            imageCapture?.flashMode = flashMode
+            (it as Button).text = "Flash " + when (flashMode) {
+                ImageCapture.FLASH_MODE_AUTO -> "AUTO"
+                ImageCapture.FLASH_MODE_ON -> "ON"
+                else -> "OFF"
+            }
         })
         root.addView(header)
 
@@ -130,6 +146,18 @@ class CameraActivity : ComponentActivity() {
         }
         root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(42)))
 
+        val quickControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickControls.addView(smallButton("Timer OFF") {
+            timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 10; else -> 0 }
+            (it as Button).text = "Timer " + if (timerSeconds == 0) "OFF" else "${timerSeconds}s"
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        quickControls.addView(smallButton("Grid OFF") {
+            gridEnabled = !gridEnabled
+            gridOverlay.visibility = if (gridEnabled) View.VISIBLE else View.GONE
+            (it as Button).text = if (gridEnabled) "Grid ON" else "Grid OFF"
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        root.addView(quickControls)
+
         viewFinder = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -145,6 +173,25 @@ class CameraActivity : ComponentActivity() {
         }
         val previewFrame = FrameLayout(this)
         previewFrame.addView(viewFinder, FrameLayout.LayoutParams(-1, -1))
+        gridOverlay = object : View(this) {
+            private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(150, 255, 255, 255)
+                strokeWidth = dp(1).toFloat()
+                style = Paint.Style.STROKE
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val w = width.toFloat()
+                val h = height.toFloat()
+                for (i in 1..2) {
+                    val x = w * i / 3f
+                    val y = h * i / 3f
+                    canvas.drawLine(x, 0f, x, h, gridPaint)
+                    canvas.drawLine(0f, y, w, y, gridPaint)
+                }
+            }
+        }.apply { visibility = View.GONE; isClickable = false }
+        previewFrame.addView(gridOverlay, FrameLayout.LayoutParams(-1, -1))
         photochromOverlay = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
@@ -271,7 +318,7 @@ class CameraActivity : ComponentActivity() {
                 imageCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setJpegQuality(98)
-                    .setFlashMode(if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
+                    .setFlashMode(flashMode)
                     .build()
 
                 val executor = ContextCompat.getMainExecutor(this)
