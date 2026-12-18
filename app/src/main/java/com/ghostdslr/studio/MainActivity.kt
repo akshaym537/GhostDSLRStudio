@@ -23,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : ComponentActivity() {
     private lateinit var preview: ImageView
@@ -38,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private var contrast = 100
     private var saturation = 100
     private var warmth = 0
+    private val renderExecutor = Executors.newSingleThreadExecutor()
+    private val renderGeneration = AtomicInteger(0)
 
     private fun decodePhoto(uri: android.net.Uri): Bitmap? {
         val bounds = Options().apply { inJustDecodeBounds = true }
@@ -849,8 +853,13 @@ class MainActivity : ComponentActivity() {
         return output
     }
 
-    private fun adjustedBitmap(): Bitmap? {
-        val source = original ?: return null
+    private fun adjustedBitmap(
+        source: Bitmap,
+        exposureValue: Int,
+        contrastValue: Int,
+        saturationValue: Int,
+        warmthValue: Int
+    ): Bitmap? {
         val pixelCount = source.width.toLong() * source.height.toLong()
         if (pixelCount > Int.MAX_VALUE) {
             toast("Image is too large to process safely")
@@ -859,9 +868,9 @@ class MainActivity : ComponentActivity() {
         val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
         val pixels = IntArray(pixelCount.toInt())
         source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-        val exp = exposure / 100f
-        val cf = contrast / 100f
-        val sat = saturation / 100f
+        val exp = exposureValue / 100f
+        val cf = contrastValue / 100f
+        val sat = saturationValue / 100f
         for (i in pixels.indices) {
             val c = pixels[i]
             val luma = 0.213f * Color.red(c) + 0.715f * Color.green(c) + 0.072f * Color.blue(c)
@@ -869,9 +878,9 @@ class MainActivity : ComponentActivity() {
                 (((luma + (v - luma) * sat - 128f) * cf) + 128f + exp * 255f + offset).toInt().coerceIn(0, 255)
             pixels[i] = Color.argb(
                 Color.alpha(c),
-                channel(Color.red(c), warmth.toFloat()),
+                channel(Color.red(c), warmthValue.toFloat()),
                 channel(Color.green(c), 0f),
-                channel(Color.blue(c), -warmth.toFloat())
+                channel(Color.blue(c), -warmthValue.toFloat())
             )
         }
         output.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
@@ -879,11 +888,35 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun render() {
-        val result = adjustedBitmap() ?: return
-        val previous = rendered
-        rendered = result
-        preview.setImageBitmap(result)
-        if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+        val generation = renderGeneration.incrementAndGet()
+        val source = original ?: return
+        val exp = exposure
+        val cont = contrast
+        val sat = saturation
+        val warm = warmth
+        renderExecutor.execute {
+            val result = try {
+                adjustedBitmap(source, exp, cont, sat, warm)
+            } catch (_: OutOfMemoryError) {
+                null
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || generation != renderGeneration.get()) {
+                    result?.recycle()
+                    return@runOnUiThread
+                }
+                if (result == null) {
+                    toast("Fine Tune preview failed. Try a smaller photo.")
+                    return@runOnUiThread
+                }
+                val previous = rendered
+                rendered = result
+                preview.setImageBitmap(result)
+                if (previous !== original && previous !== referencePhoto && previous !== result) previous?.recycle()
+            }
+        }
     }
 
     private fun showOriginal() {
@@ -961,6 +994,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        renderGeneration.incrementAndGet()
+        renderExecutor.shutdownNow()
         preview.setImageDrawable(null)
         rendered?.takeIf { it !== original && it !== referencePhoto }?.recycle()
         original?.recycle()
