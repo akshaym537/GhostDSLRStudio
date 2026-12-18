@@ -114,19 +114,21 @@ class CameraActivity : ComponentActivity() {
                 letterSpacing = 0.12f
             })
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        header.addView(smallButton("Flash OFF") {
+        lateinit var flashButton: Button
+        flashButton = smallButton("Flash OFF") {
             flashMode = when (flashMode) {
                 ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
                 ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
                 else -> ImageCapture.FLASH_MODE_OFF
             }
             imageCapture?.flashMode = flashMode
-            (it as Button).text = "Flash " + when (flashMode) {
+            flashButton.text = "Flash " + when (flashMode) {
                 ImageCapture.FLASH_MODE_AUTO -> "AUTO"
                 ImageCapture.FLASH_MODE_ON -> "ON"
                 else -> "OFF"
             }
-        })
+        }
+        header.addView(flashButton)
         root.addView(header)
 
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -147,15 +149,19 @@ class CameraActivity : ComponentActivity() {
         root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(42)))
 
         val quickControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickControls.addView(smallButton("Timer OFF") {
+        lateinit var timerButton: Button
+        timerButton = smallButton("Timer OFF") {
             timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 10; else -> 0 }
-            (it as Button).text = "Timer " + if (timerSeconds == 0) "OFF" else "${timerSeconds}s"
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
-        quickControls.addView(smallButton("Grid OFF") {
+            timerButton.text = "Timer " + if (timerSeconds == 0) "OFF" else "${timerSeconds}s"
+        }
+        quickControls.addView(timerButton, LinearLayout.LayoutParams(0, dp(38), 1f))
+        lateinit var gridButton: Button
+        gridButton = smallButton("Grid OFF") {
             gridEnabled = !gridEnabled
             gridOverlay.visibility = if (gridEnabled) View.VISIBLE else View.GONE
-            (it as Button).text = if (gridEnabled) "Grid ON" else "Grid OFF"
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+            gridButton.text = if (gridEnabled) "Grid ON" else "Grid OFF"
+        }
+        quickControls.addView(gridButton, LinearLayout.LayoutParams(0, dp(38), 1f))
         root.addView(quickControls)
 
         viewFinder = PreviewView(this).apply {
