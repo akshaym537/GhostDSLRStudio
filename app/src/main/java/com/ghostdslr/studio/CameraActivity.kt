@@ -85,89 +85,80 @@ class CameraActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         portraitBlurStrength = savedInstanceState?.getInt("portrait_blur_strength", 12) ?: 12
-        window.statusBarColor = android.graphics.Color.rgb(8, 12, 20)
-        window.navigationBarColor = android.graphics.Color.rgb(8, 12, 20)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
 
+        // iPhone-inspired camera layout: immersive preview, floating controls and a compact mode rail.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(android.graphics.Color.rgb(12, 14, 20))
-            setPadding(dp(18), dp(12), dp(18), dp(16))
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        val header = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
+
+        val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-        }
-        header.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_ghost_dslr)
-            contentDescription = "Ghost DSLR Studio logo"
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
-        header.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(this@CameraActivity).apply {
-                text = "GHOST DSLR"
+            setPadding(dp(2), dp(4), dp(2), dp(8))
+        }
+        fun topControl(label: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
                 textSize = 17f
-                setTextColor(android.graphics.Color.WHITE)
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                letterSpacing = 0.06f
-            })
-            addView(TextView(this@CameraActivity).apply {
-                text = "STUDIO  •  CAMERA"
-                textSize = 9f
-                setTextColor(android.graphics.Color.rgb(0, 191, 255))
-                letterSpacing = 0.12f
-            })
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        lateinit var flashButton: Button
-        flashButton = smallButton("Flash OFF") {
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setBackground(cameraControlBackground())
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(42)).apply {
+                    marginStart = dp(4); marginEnd = dp(4)
+                }
+            }
+
+        val flashButton = topControl("ϟ") {
             flashMode = when (flashMode) {
                 ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
                 ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
                 else -> ImageCapture.FLASH_MODE_OFF
             }
             imageCapture?.flashMode = flashMode
-            flashButton.text = "Flash " + when (flashMode) {
-                ImageCapture.FLASH_MODE_AUTO -> "AUTO"
-                ImageCapture.FLASH_MODE_ON -> "ON"
-                else -> "OFF"
+            (it as? TextView)?.text = when (flashMode) {
+                ImageCapture.FLASH_MODE_AUTO -> "Aϟ"
+                ImageCapture.FLASH_MODE_ON -> "ϟ"
+                else -> "ϟ̸"
             }
         }
-        header.addView(flashButton)
-        root.addView(header)
-
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        modes.addView(smallButton("PHOTO") { showMode("PHOTO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        modes.addView(smallButton("PRO") { showMode("PRO") }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        modes.addView(smallButton("PORTRAIT") { showMode("PORTRAIT") }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        root.addView(modes)
-
-        photochromButton = smallButton("STYLE • NATURAL") {
-            val index = photographicStyles.indexOf(photographicStyle)
-            photographicStyle = photographicStyles[(index + 1) % photographicStyles.size]
-            photochromEnabled = photographicStyle != "NATURAL"
-            photochromButton?.text = "STYLE • $photographicStyle"
-            photochromOverlay.visibility = if (photochromEnabled) View.VISIBLE else View.GONE
-            startCamera()
-            Toast.makeText(this, "Photographic Style: $photographicStyle", Toast.LENGTH_SHORT).show()
-        }
-        root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(42)))
-
-        val quickControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        lateinit var timerButton: Button
-        timerButton = smallButton("Timer OFF") {
+        topBar.addView(flashButton)
+        val timerTop = topControl("◷") {
             timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 10; else -> 0 }
-            timerButton.text = "Timer " + if (timerSeconds == 0) "OFF" else "${timerSeconds}s"
+            (it as? TextView)?.text = if (timerSeconds == 0) "◷" else "${timerSeconds}s"
+            Toast.makeText(this, if (timerSeconds == 0) "Timer Off" else "Timer ${timerSeconds}s", Toast.LENGTH_SHORT).show()
         }
-        quickControls.addView(timerButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        lateinit var gridButton: Button
-        gridButton = smallButton("Grid OFF") {
+        topBar.addView(timerTop)
+        topBar.addView(TextView(this).apply {
+            text = "EV  0.0"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+        })
+        topBar.addView(topControl("▦") {
             gridEnabled = !gridEnabled
             gridOverlay.visibility = if (gridEnabled) View.VISIBLE else View.GONE
-            gridButton.text = if (gridEnabled) "Grid ON" else "Grid OFF"
-        }
-        quickControls.addView(gridButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        root.addView(quickControls)
+            Toast.makeText(this, if (gridEnabled) "Grid On" else "Grid Off", Toast.LENGTH_SHORT).show()
+        })
+        topBar.addView(topControl("•••") {
+            val next = when (photographicStyle) {
+                "NATURAL" -> "VIVID"; "VIVID" -> "WARM"; "WARM" -> "COOL"; "COOL" -> "RICH"; else -> "NATURAL"
+            }
+            photographicStyle = next
+            photochromEnabled = next != "NATURAL"
+            photochromButton?.text = "STYLE • $next"
+            photochromOverlay.visibility = if (photochromEnabled) View.VISIBLE else View.GONE
+            startCamera()
+            Toast.makeText(this, "Style: $next", Toast.LENGTH_SHORT).show()
+        })
+        root.addView(topBar)
 
         viewFinder = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -192,13 +183,11 @@ class CameraActivity : ComponentActivity() {
             }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                val w = width.toFloat()
-                val h = height.toFloat()
                 for (i in 1..2) {
-                    val x = w * i / 3f
-                    val y = h * i / 3f
-                    canvas.drawLine(x, 0f, x, h, gridPaint)
-                    canvas.drawLine(0f, y, w, y, gridPaint)
+                    val x = width * i / 3f
+                    val y = height * i / 3f
+                    canvas.drawLine(x, 0f, x, height.toFloat(), gridPaint)
+                    canvas.drawLine(0f, y, width.toFloat(), y, gridPaint)
                 }
             }
         }.apply { visibility = View.GONE; isClickable = false }
@@ -218,9 +207,34 @@ class CameraActivity : ComponentActivity() {
         previewFrame.addView(portraitOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(previewFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        val zoomRail = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(9), 0, dp(7))
+        }
+        listOf("0.5×", "1×", "2×") .forEachIndexed { index, value ->
+            val factor = listOf(0.5f, 1f, 2f)[index]
+            zoomRail.addView(TextView(this).apply {
+                text = value
+                textSize = if (index == 1) 16f else 14f
+                typeface = if (index == 1) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                gravity = Gravity.CENTER
+                setTextColor(if (index == 1) Color.rgb(255, 205, 70) else Color.WHITE)
+                setOnClickListener {
+                    val state = camera?.cameraInfo?.zoomState?.value
+                    if (state != null) camera?.cameraControl?.setZoomRatio(factor.coerceIn(state.minZoomRatio, state.maxZoomRatio))
+                    zoomRail.childrenTint(Color.WHITE)
+                    (it as TextView).setTextColor(Color.rgb(255, 205, 70))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(54), dp(38)).apply { marginStart = dp(5); marginEnd = dp(5) }
+            })
+        }
+        root.addView(zoomRail)
+
+        val proPanelHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         proPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         aiPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -228,25 +242,79 @@ class CameraActivity : ComponentActivity() {
         }
         buildProPanel()
         buildAiPanel()
-        root.addView(proPanel)
-        root.addView(aiPanel)
 
-        val controls = LinearLayout(this).apply {
+        val shutterRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(2), 0, dp(6))
         }
-        controls.addView(smallButton("Flip") {
+        shutterRow.addView(topControl("▣") {
+            Toast.makeText(this, "Gallery is available from your phone's Photos app", Toast.LENGTH_SHORT).show()
+        })
+        val shutter = TextView(this).apply {
+            text = "●"
+            textSize = 42f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.WHITE)
+                setStroke(dp(4), Color.WHITE)
+            }
+            setOnClickListener { takePhoto() }
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+                marginStart = dp(42); marginEnd = dp(42)
+            }
+        }
+        shutterRow.addView(shutter)
+        shutterRow.addView(topControl("⟳") {
             cameraSelector = if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
                 CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             startCamera()
-        }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        controls.addView(smallButton("Torch") {
-            torchEnabled = !torchEnabled
-            camera?.cameraControl?.enableTorch(torchEnabled)
-        }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        controls.addView(smallButton("● CAPTURE") { takePhoto() }, LinearLayout.LayoutParams(0, dp(54), 1.5f))
-        controls.addView(smallButton("Back") { finish() }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        root.addView(controls)
+        })
+        root.addView(shutterRow)
+
+        val modeRail = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(4))
+        }
+        val modeNames = listOf("CINEMA", "VIDEO", "PHOTO", "PORTRAIT", "PANO", "PRO")
+        modeNames.forEach { mode ->
+            val internalMode = when (mode) {
+                "PORTRAIT" -> "PORTRAIT"
+                "PRO" -> "PRO"
+                else -> "PHOTO"
+            }
+            modeRail.addView(TextView(this).apply {
+                text = mode
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(if (mode == "PHOTO") Color.rgb(255, 205, 70) else Color.LTGRAY)
+                setPadding(dp(7), dp(8), dp(7), dp(8))
+                setOnClickListener {
+                    showMode(internalMode)
+                    for (i in 0 until modeRail.childCount) {
+                        val child = modeRail.getChildAt(i) as TextView
+                        child.setTextColor(if (child === this) Color.rgb(255, 205, 70) else Color.LTGRAY)
+                    }
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
+            })
+        }
+        root.addView(modeRail)
+        root.addView(proPanel)
+        root.addView(aiPanel)
+
+        photochromButton = smallButton("STYLE • NATURAL") {
+            val index = photographicStyles.indexOf(photographicStyle)
+            photographicStyle = photographicStyles[(index + 1) % photographicStyles.size]
+            photochromEnabled = photographicStyle != "NATURAL"
+            photochromButton?.text = "STYLE • $photographicStyle"
+            photochromOverlay.visibility = if (photochromEnabled) View.VISIBLE else View.GONE
+            startCamera()
+        }
+        root.addView(photochromButton, LinearLayout.LayoutParams(-1, dp(34)))
         setContentView(root)
         showMode(intent.getStringExtra("open_mode") ?: "PHOTO")
 
@@ -754,6 +822,17 @@ class CameraActivity : ComponentActivity() {
         textSize = 11f
         setTextColor(android.graphics.Color.WHITE)
         setPadding(dp(2), dp(2), dp(2), dp(2))
+    }
+
+    private fun cameraControlBackground(): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(22).toFloat()
+            setColor(Color.argb(105, 35, 35, 38))
+        }
+
+    private fun LinearLayout.childrenTint(color: Int) {
+        for (i in 0 until childCount) (getChildAt(i) as? TextView)?.setTextColor(color)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
