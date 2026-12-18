@@ -33,6 +33,7 @@ object SelfieSegmentationEngine {
      */
     fun createLivePortraitFrame(
         source: Bitmap,
+        blurStrength: Int = 12,
         onSuccess: (Bitmap) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -51,8 +52,8 @@ object SelfieSegmentationEngine {
 
                     val small = Bitmap.createScaledBitmap(
                         source,
-                        (source.width / 9).coerceAtLeast(1),
-                        (source.height / 9).coerceAtLeast(1),
+                        (source.width / (4 + blurStrength.coerceIn(1, 20))).coerceAtLeast(1),
+                        (source.height / (4 + blurStrength.coerceIn(1, 20))).coerceAtLeast(1),
                         true
                     )
                     val blurred = Bitmap.createScaledBitmap(small, source.width, source.height, true)
@@ -129,6 +130,7 @@ object SelfieSegmentationEngine {
      */
     fun createPortraitBlur(
         source: Bitmap,
+        blurStrength: Int = 12,
         onSuccess: (Bitmap) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -144,7 +146,7 @@ object SelfieSegmentationEngine {
                     } else {
                         Bitmap.createScaledBitmap(maskToBitmap(mask), source.width, source.height, true)
                     }
-                    val divisor = 12
+                    val divisor = 4 + blurStrength.coerceIn(1, 20)
                     val smallWidth = (source.width / divisor).coerceAtLeast(1)
                     val smallHeight = (source.height / divisor).coerceAtLeast(1)
                     val small = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
