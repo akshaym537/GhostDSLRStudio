@@ -7,6 +7,7 @@ import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.SegmentationMask
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
  * On-device person segmentation.
@@ -14,6 +15,7 @@ import java.util.concurrent.Executor
  * The source photo is not modified or uploaded.
  */
 object SelfieSegmentationEngine {
+    private val photoProcessingExecutor = Executors.newSingleThreadExecutor()
     private val options = SelfieSegmenterOptions.Builder()
         .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
         .enableRawSizeMask()
@@ -141,7 +143,7 @@ object SelfieSegmentationEngine {
             return
         }
         segmenter.process(InputImage.fromBitmap(source, 0))
-            .addOnSuccessListener { mask ->
+            .addOnSuccessListener(photoProcessingExecutor) { mask ->
                 try {
                     val scaledMask = if (mask.width == source.width && mask.height == source.height) {
                         maskToBitmap(mask)
@@ -184,7 +186,7 @@ object SelfieSegmentationEngine {
                     onFailure(error)
                 }
             }
-            .addOnFailureListener { error -> onFailure(error) }
+            .addOnFailureListener(photoProcessingExecutor) { error -> onFailure(error) }
     }
 
     fun close() {
