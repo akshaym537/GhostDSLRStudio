@@ -48,6 +48,7 @@ class CameraActivity : ComponentActivity() {
     private var torchEnabled = false
     private var currentMode = "PHOTO"
     private var portraitStatus: TextView? = null
+    private var portraitToggleButton: Button? = null
     private var portraitEnabled = false
     private var photochromEnabled = false
     private var photochromButton: Button? = null
@@ -216,10 +217,13 @@ class CameraActivity : ComponentActivity() {
         aiPanel.addView(label("Uses the phone camera's supported Bokeh portrait extension."))
         portraitStatus = label("Portrait mode is checking camera support…")
         aiPanel.addView(portraitStatus)
-        aiPanel.addView(smallButton("TURN PORTRAIT OFF") {
-            portraitEnabled = false
+        portraitToggleButton = smallButton("TURN PORTRAIT ON") {
+            portraitEnabled = !portraitEnabled
+            updatePortraitToggle()
+            portraitStatus?.text = if (portraitEnabled) "Portrait Bokeh requested • Checking hardware support…" else "Portrait Bokeh OFF • Standard camera preview"
             startCamera()
-        })
+        }
+        aiPanel.addView(portraitToggleButton)
     }
 
     private fun showMode(mode: String) {
@@ -228,12 +232,18 @@ class CameraActivity : ComponentActivity() {
         aiPanel.visibility = if (mode == "PORTRAIT") android.view.View.VISIBLE else android.view.View.GONE
         if (mode == "PORTRAIT") {
             portraitEnabled = true
+            updatePortraitToggle()
             portraitStatus?.text = "Checking hardware Bokeh support…"
             startCamera()
         } else if (portraitEnabled) {
             portraitEnabled = false
+            updatePortraitToggle()
             startCamera()
         }
+    }
+
+    private fun updatePortraitToggle() {
+        portraitToggleButton?.text = if (portraitEnabled) "TURN PORTRAIT OFF" else "TURN PORTRAIT ON"
     }
 
     private fun startCamera() {
