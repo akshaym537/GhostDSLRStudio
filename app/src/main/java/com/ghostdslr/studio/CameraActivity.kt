@@ -412,7 +412,7 @@ class CameraActivity : ComponentActivity() {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val state = camera?.cameraInfo?.exposureState ?: return
                 val range = state.exposureCompensationRange
-                if (range.isEmpty()) {
+                if (range.lower > range.upper) {
                     exposureValue.text = "Exposure compensation • Not supported by this camera"
                     return
                 }
