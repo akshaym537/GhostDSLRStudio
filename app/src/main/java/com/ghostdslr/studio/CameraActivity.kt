@@ -17,6 +17,8 @@ import android.util.Size
 import android.view.View
 import android.widget.FrameLayout
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.camera2.interop.Camera2Interop
+import android.hardware.camera2.CaptureRequest
 import java.nio.ByteOrder
 import android.provider.MediaStore
 import android.view.Gravity
@@ -484,12 +486,21 @@ class CameraActivity : ComponentActivity() {
             try {
                 val provider = providerFuture.get()
                 val baseSelector = cameraSelector
-                val preview = Preview.Builder().build().also { it.setSurfaceProvider(viewFinder.surfaceProvider) }
-                imageCapture = ImageCapture.Builder()
+                // Keep camera exposure automatic so changing light is compensated by the camera,
+                // without applying a brightness filter or altering the saved image afterwards.
+                val previewBuilder = Preview.Builder()
+                Camera2Interop.Extender(previewBuilder).setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON
+                )
+                val preview = previewBuilder.build().also { it.setSurfaceProvider(viewFinder.surfaceProvider) }
+                val captureBuilder = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setJpegQuality(98)
                     .setFlashMode(flashMode)
-                    .build()
+                Camera2Interop.Extender(captureBuilder).setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON
+                )
+                imageCapture = captureBuilder.build()
 
                 val executor = ContextCompat.getMainExecutor(this)
                 val extensionsFuture = ExtensionsManager.getInstanceAsync(this, provider)
