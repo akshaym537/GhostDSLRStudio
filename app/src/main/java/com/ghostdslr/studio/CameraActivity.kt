@@ -169,7 +169,7 @@ class CameraActivity : ComponentActivity() {
         root.addView(topBar)
 
         viewFinder = PreviewView(this).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
+            scaleType = PreviewView.ScaleType.FIT_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             setOnTouchListener { _, event ->
                 if (event.action == android.view.MotionEvent.ACTION_UP) {
@@ -326,7 +326,7 @@ class CameraActivity : ComponentActivity() {
             visibility = View.GONE
             addView(aiPanel, ScrollView.LayoutParams(-1, -2))
         }
-        root.addView(portraitSettingsScroll, LinearLayout.LayoutParams(-1, dp(132)))
+        root.addView(portraitSettingsScroll, LinearLayout.LayoutParams(-1, dp(104)))
 
         photochromButton = smallButton("STYLE • NATURAL") {
             val index = photographicStyles.indexOf(photographicStyle)
