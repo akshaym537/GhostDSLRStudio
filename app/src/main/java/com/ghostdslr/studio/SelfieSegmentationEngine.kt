@@ -55,6 +55,10 @@ object SelfieSegmentationEngine {
                     else Bitmap.createScaledBitmap(maskBitmap, source.width, source.height, true)
                         .also { if (it !== maskBitmap) maskBitmap.recycle() }
 
+                    // Slightly expand the foreground mask before blending. This helps
+                    // preserve thin edges such as fingers and reduces background bleed.
+                    val edgeSafeMask = expandForegroundMask(scaledMask, 3)
+                    scaledMask.recycle()
                     val effectiveStrength = if (automatic) automaticBlurStrength(mask) else blurStrength
                     val blurred = createSmoothBackgroundBlur(source, effectiveStrength, preview = true)
 
@@ -65,7 +69,7 @@ object SelfieSegmentationEngine {
                     for (y in 0 until source.height) {
                         source.getPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
                         blurred.getPixels(blurRow, 0, source.width, 0, y, source.width, 1)
-                        scaledMask.getPixels(maskRow, 0, source.width, 0, y, source.width, 1)
+                        edgeSafeMask.getPixels(maskRow, 0, source.width, 0, y, source.width, 1)
                         for (x in 0 until source.width) {
                             val confidence = (Color.alpha(maskRow[x]) / 255f).coerceIn(0f, 1f)
                             val foreground = confidence * confidence * (3f - 2f * confidence)
@@ -81,7 +85,7 @@ object SelfieSegmentationEngine {
                         output.setPixels(sourceRow, 0, source.width, 0, y, source.width, 1)
                     }
                     blurred.recycle()
-                    scaledMask.recycle()
+                    edgeSafeMask.recycle()
                     onSuccess(output)
                 } catch (error: Exception) {
                     onFailure(error)
@@ -128,6 +132,35 @@ object SelfieSegmentationEngine {
         }
     }
 
+
+    /**
+     * Max-filter the foreground alpha a few pixels outward. The existing smoothstep
+     * blend feathers this expanded boundary, helping protect narrow foreground edges.
+     */
+    private fun expandForegroundMask(mask: Bitmap, iterations: Int): Bitmap {
+        val width = mask.width
+        val height = mask.height
+        var current = IntArray(width * height)
+        mask.getPixels(current, 0, width, 0, 0, width, height)
+        repeat(iterations.coerceIn(1, 4)) {
+            val next = current.copyOf()
+            for (y in 1 until height - 1) {
+                val row = y * width
+                for (x in 1 until width - 1) {
+                    var maxAlpha = Color.alpha(current[row + x])
+                    for (dy in -1..1) {
+                        for (dx in -1..1) {
+                            maxAlpha = maxOf(maxAlpha, Color.alpha(current[(y + dy) * width + x + dx]))
+                        }
+                    }
+                    next[row + x] = Color.argb(maxAlpha, 255, 255, 255)
+                }
+            }
+            current = next
+        }
+        return Bitmap.createBitmap(current, width, height, Bitmap.Config.ARGB_8888)
+    }
+
     private fun maskToBitmap(mask: SegmentationMask): Bitmap {
         val width = mask.width
         val height = mask.height
@@ -166,6 +199,10 @@ object SelfieSegmentationEngine {
                     } else {
                         Bitmap.createScaledBitmap(maskToBitmap(mask), source.width, source.height, true)
                     }
+                    // Expand the foreground boundary a few pixels so narrow fingers
+                    // are less likely to be softened by an under-segmented mask.
+                    val edgeSafeMask = expandForegroundMask(scaledMask, 3)
+                    edgeSafeMask.recycle()
                     val effectiveStrength = if (automatic) automaticBlurStrength(mask) else blurStrength
                     val blurred = createSmoothBackgroundBlur(source, effectiveStrength, preview = false)
                     val inputRow = IntArray(source.width)
@@ -175,7 +212,7 @@ object SelfieSegmentationEngine {
                     for (y in 0 until source.height) {
                         source.getPixels(inputRow, 0, source.width, 0, y, source.width, 1)
                         blurred.getPixels(blurRow, 0, source.width, 0, y, source.width, 1)
-                        scaledMask.getPixels(maskRow, 0, source.width, 0, y, source.width, 1)
+                        edgeSafeMask.getPixels(maskRow, 0, source.width, 0, y, source.width, 1)
                         for (x in 0 until source.width) {
                             val confidence = (Color.alpha(maskRow[x]) / 255f).coerceIn(0f, 1f)
                             var person = confidence * confidence * (3f - 2f * confidence)
