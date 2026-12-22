@@ -71,6 +71,9 @@ class CameraActivity : ComponentActivity() {
     private var portraitApertureLabel = "f/2.8"
     private var hardwarePortraitActive = false
     private var photochromEnabled = false
+    private var faceBeautyEnabled = false
+    private lateinit var faceBeautyOverlay: ImageView
+    private val faceBeautyFrameInFlight = AtomicBoolean(false)
     private var photographicStyle = "NATURAL"
     private val photographicStyles = listOf("NATURAL", "VIVID", "WARM", "COOL", "RICH")
     private var photochromButton: Button? = null
@@ -152,6 +155,14 @@ class CameraActivity : ComponentActivity() {
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
         })
+        topBar.addView(topControl("✧") {
+            faceBeautyEnabled = !faceBeautyEnabled
+            if (faceBeautyEnabled) portraitEnabled = false
+            faceBeautyOverlay.visibility = View.GONE
+            updatePortraitToggle()
+            startCamera()
+            Toast.makeText(this, if (faceBeautyEnabled) "Natural Face Beauty ON" else "Face Beauty OFF", Toast.LENGTH_SHORT).show()
+        })
         topBar.addView(topControl("▦") {
             gridEnabled = !gridEnabled
             gridOverlay.visibility = if (gridEnabled) View.VISIBLE else View.GONE
@@ -222,6 +233,12 @@ class CameraActivity : ComponentActivity() {
             isClickable = false
         }
         previewFrame.addView(portraitOverlay, FrameLayout.LayoutParams(-1, -1))
+        faceBeautyOverlay = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            isClickable = false
+        }
+        previewFrame.addView(faceBeautyOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(previewFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val zoomRail = LinearLayout(this).apply {
@@ -514,7 +531,7 @@ class CameraActivity : ComponentActivity() {
                             extensions.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.BOKEH)
                         } else baseSelector
 
-                        imageAnalysis = if ((photochromEnabled || portraitEnabled) && !useBokeh) {
+                        imageAnalysis = if (photochromEnabled || (portraitEnabled && !useBokeh) || faceBeautyEnabled) {
                             ImageAnalysis.Builder()
                                 .setTargetResolution(if (portraitEnabled) Size(360, 270) else Size(480, 360))
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -551,6 +568,33 @@ class CameraActivity : ComponentActivity() {
                                                 } else {
                                                     frameBitmap?.recycle()
                                                 }
+                                                return@setAnalyzer
+                                            }
+                                            if (faceBeautyEnabled) {
+                                                val frameBitmap = imageProxyToBitmap(image)
+                                                if (frameBitmap != null && faceBeautyFrameInFlight.compareAndSet(false, true)) {
+                                                    LiveFaceBeautyEngine.process(
+                                                        frameBitmap,
+                                                        analysisExecutor,
+                                                        onSuccess = { processed ->
+                                                            frameBitmap.recycle()
+                                                            faceBeautyFrameInFlight.set(false)
+                                                            runOnUiThread {
+                                                                if (!isFinishing && faceBeautyEnabled) {
+                                                                    val previous = faceBeautyOverlay.drawable
+                                                                    faceBeautyOverlay.setImageBitmap(processed)
+                                                                    faceBeautyOverlay.visibility = View.VISIBLE
+                                                                    (previous as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                                                                        ?.takeIf { it !== processed }?.recycle()
+                                                                } else processed.recycle()
+                                                            }
+                                                        },
+                                                        onFailure = {
+                                                            frameBitmap.recycle()
+                                                            faceBeautyFrameInFlight.set(false)
+                                                        }
+                                                    )
+                                                } else frameBitmap?.recycle()
                                                 return@setAnalyzer
                                             }
                                             val plane = image.planes[0]
@@ -604,6 +648,7 @@ class CameraActivity : ComponentActivity() {
 
                         portraitOverlay.visibility =
                             if (portraitEnabled && !useBokeh) View.VISIBLE else View.GONE
+                        faceBeautyOverlay.visibility = if (faceBeautyEnabled) View.VISIBLE else View.GONE
                         if (portraitEnabled) {
                             portraitStatus?.text = if (useBokeh) {
                                 "PORTRAIT BOKEH ON • Hardware live portrait effect active"
