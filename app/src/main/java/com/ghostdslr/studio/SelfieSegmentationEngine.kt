@@ -240,7 +240,7 @@ object SelfieSegmentationEngine {
                         output.setPixels(inputRow, 0, source.width, 0, y, source.width, 1)
                     }
                     blurred.recycle()
-                    scaledMask.recycle()
+                    edgeSafeMask.recycle()
                     onSuccess(output)
                 } catch (error: Exception) {
                     onFailure(error)
