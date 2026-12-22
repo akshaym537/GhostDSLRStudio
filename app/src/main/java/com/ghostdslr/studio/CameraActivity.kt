@@ -276,7 +276,25 @@ class CameraActivity : ComponentActivity() {
                 setColor(Color.WHITE)
                 setStroke(dp(4), Color.WHITE)
             }
-            setOnClickListener { takePhoto() }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Take photo"
+            setOnClickListener {
+                isEnabled = false
+                animate().cancel()
+                animate()
+                    .scaleX(0.84f).scaleY(0.84f).alpha(0.78f)
+                    .setDuration(75L)
+                    .withEndAction {
+                        animate()
+                            .scaleX(1f).scaleY(1f).alpha(1f)
+                            .setDuration(135L)
+                            .withEndAction { isEnabled = true }
+                            .start()
+                    }
+                    .start()
+                takePhoto()
+            }
             layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
                 marginStart = dp(42); marginEnd = dp(42)
             }
