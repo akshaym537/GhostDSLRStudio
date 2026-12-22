@@ -186,59 +186,87 @@ object SelfieSegmentationEngine {
         strength: Int,
         preview: Boolean
     ): Bitmap {
-        val scaleDivisor = if (preview) 2 else 3
-        val width = (source.width / scaleDivisor).coerceAtLeast(1)
-        val height = (source.height / scaleDivisor).coerceAtLeast(1)
+        // Work at reduced resolution so full-resolution captures do not create large temporary buffers.
+        val divisor = if (preview) 2 else 3
+        val width = (source.width / divisor).coerceAtLeast(1)
+        val height = (source.height / divisor).coerceAtLeast(1)
         val small = Bitmap.createScaledBitmap(source, width, height, true)
         val pixels = IntArray(width * height)
         small.getPixels(pixels, 0, width, 0, 0, width, height)
         if (small !== source) small.recycle()
 
-        val radius = ((strength.coerceIn(1, 20) * (if (preview) 0.45f else 0.8f)).toInt())
-            .coerceIn(1, if (preview) 5 else 9)
+        // Three correctly initialized horizontal/vertical box passes approximate a Gaussian blur.
+        val radius = (strength.coerceIn(1, 20) * if (preview) 0.55f else 0.9f)
+            .toInt().coerceIn(1, if (preview) 5 else 9)
         val temp = IntArray(pixels.size)
+
         repeat(3) {
-            // Horizontal box pass.
             for (y in 0 until height) {
                 val row = y * width
-                var sr = 0L; var sg = 0L; var sb = 0L; var count = 0
+                var red = 0L
+                var green = 0L
+                var blue = 0L
+                var count = 0
+                for (x in 0..minOf(radius, width - 1)) {
+                    val p = pixels[row + x]
+                    red += Color.red(p); green += Color.green(p); blue += Color.blue(p)
+                    count++
+                }
                 for (x in 0 until width) {
-                    val addX = x + radius
-                    if (addX < width) {
-                        val p = pixels[row + addX]
-                        sr += Color.red(p); sg += Color.green(p); sb += Color.blue(p); count++
-                    }
-                    val removeX = x - radius - 1
+                    temp[row + x] = Color.rgb(
+                        (red / count).toInt(), (green / count).toInt(), (blue / count).toInt()
+                    )
+                    val removeX = x - radius
                     if (removeX >= 0) {
                         val p = pixels[row + removeX]
-                        sr -= Color.red(p); sg -= Color.green(p); sb -= Color.blue(p); count--
+                        red -= Color.red(p); green -= Color.green(p); blue -= Color.blue(p)
+                        count--
                     }
-                    val divisor = (minOf(width - 1, x + radius) - maxOf(0, x - radius) + 1).coerceAtLeast(1)
-                    temp[row + x] = Color.rgb((sr / divisor).toInt(), (sg / divisor).toInt(), (sb / divisor).toInt())
+                    val addX = x + radius + 1
+                    if (addX < width) {
+                        val p = pixels[row + addX]
+                        red += Color.red(p); green += Color.green(p); blue += Color.blue(p)
+                        count++
+                    }
                 }
             }
-            // Vertical box pass.
+
             for (x in 0 until width) {
-                var sr = 0L; var sg = 0L; var sb = 0L
+                var red = 0L
+                var green = 0L
+                var blue = 0L
+                var count = 0
+                for (y in 0..minOf(radius, height - 1)) {
+                    val p = temp[y * width + x]
+                    red += Color.red(p); green += Color.green(p); blue += Color.blue(p)
+                    count++
+                }
                 for (y in 0 until height) {
-                    val addY = y + radius
-                    if (addY < height) {
-                        val p = temp[addY * width + x]
-                        sr += Color.red(p); sg += Color.green(p); sb += Color.blue(p)
-                    }
-                    val removeY = y - radius - 1
+                    pixels[y * width + x] = Color.rgb(
+                        (red / count).toInt(), (green / count).toInt(), (blue / count).toInt()
+                    )
+                    val removeY = y - radius
                     if (removeY >= 0) {
                         val p = temp[removeY * width + x]
-                        sr -= Color.red(p); sg -= Color.green(p); sb -= Color.blue(p)
+                        red -= Color.red(p); green -= Color.green(p); blue -= Color.blue(p)
+                        count--
                     }
-                    val divisor = (minOf(height - 1, y + radius) - maxOf(0, y - radius) + 1).coerceAtLeast(1)
-                    pixels[y * width + x] = Color.rgb((sr / divisor).toInt(), (sg / divisor).toInt(), (sb / divisor).toInt())
+                    val addY = y + radius + 1
+                    if (addY < height) {
+                        val p = temp[addY * width + x]
+                        red += Color.red(p); green += Color.green(p); blue += Color.blue(p)
+                        count++
+                    }
                 }
             }
         }
+
         val blurredSmall = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-        return Bitmap.createScaledBitmap(blurredSmall, source.width, source.height, true)
-            .also { if (it !== blurredSmall) blurredSmall.recycle() }
+        return try {
+            Bitmap.createScaledBitmap(blurredSmall, source.width, source.height, true)
+        } finally {
+            blurredSmall.recycle()
+        }
     }
 
     fun close() {
