@@ -118,11 +118,13 @@ object SelfieSegmentationEngine {
         val count = mask.width * mask.height
         repeat(count) { total += buffer.float.coerceIn(0f, 1f).toDouble() }
         val coverage = if (count == 0) 0.25 else total / count
+        // Close-up subjects such as hands produce a weak selfie mask.
+        // In that case prefer a stronger background blur rather than a barely visible effect.
         return when {
-            coverage > 0.62 -> 9
-            coverage > 0.38 -> 12
-            coverage > 0.18 -> 15
-            else -> 17
+            coverage > 0.62 -> 12
+            coverage > 0.38 -> 15
+            coverage > 0.18 -> 18
+            else -> 20
         }
     }
 
@@ -181,7 +183,9 @@ object SelfieSegmentationEngine {
                                 val dx = (x.toFloat() / source.width - focusX) * source.width
                                 val dy = (y.toFloat() / source.height - focusY) * source.height
                                 val distance = kotlin.math.sqrt(dx * dx + dy * dy)
-                                val radius = minOf(source.width, source.height) * 0.24f
+                                // A wider, feathered focus zone helps retain close-up hands and fingers,
+                                // which selfie segmentation often classifies as background.
+                                val radius = minOf(source.width, source.height) * 0.40f
                                 val tapKeep = (1f - (distance / radius).coerceIn(0f, 1f)).coerceIn(0f, 1f)
                                 val smoothKeep = tapKeep * tapKeep * (3f - 2f * tapKeep)
                                 person = maxOf(person, smoothKeep)
@@ -227,8 +231,8 @@ object SelfieSegmentationEngine {
         if (small !== source) small.recycle()
 
         // Three correctly initialized horizontal/vertical box passes approximate a Gaussian blur.
-        val radius = (strength.coerceIn(1, 20) * if (preview) 0.55f else 0.9f)
-            .toInt().coerceIn(1, if (preview) 5 else 9)
+        val radius = (strength.coerceIn(1, 20) * if (preview) 0.55f else 1.15f)
+            .toInt().coerceIn(1, if (preview) 5 else 12)
         val temp = IntArray(pixels.size)
 
         repeat(3) {
