@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Path
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
@@ -58,10 +59,11 @@ object LiveFaceBeautyEngine {
                         box.right = box.right.coerceIn(0, source.width)
                         box.bottom = box.bottom.coerceIn(0, source.height)
                         if (box.width() < 2 || box.height() < 2) continue
+                        val oval = Path().apply {
+                            addOval(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), Path.Direction.CW)
+                        }
                         val save = canvas.save()
-                        val radiusX = box.width() * 0.48f
-                        val radiusY = box.height() * 0.48f
-                        canvas.clipRect(box)
+                        canvas.clipPath(oval)
                         canvas.drawBitmap(softened, 0f, 0f, paint)
                         canvas.restoreToCount(save)
                     }
