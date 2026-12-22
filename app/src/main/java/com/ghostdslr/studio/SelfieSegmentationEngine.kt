@@ -202,7 +202,7 @@ object SelfieSegmentationEngine {
                     // Expand the foreground boundary a few pixels so narrow fingers
                     // are less likely to be softened by an under-segmented mask.
                     val edgeSafeMask = expandForegroundMask(scaledMask, 3)
-                    edgeSafeMask.recycle()
+                    scaledMask.recycle()
                     val effectiveStrength = if (automatic) automaticBlurStrength(mask) else blurStrength
                     val blurred = createSmoothBackgroundBlur(source, effectiveStrength, preview = false)
                     val inputRow = IntArray(source.width)
