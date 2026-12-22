@@ -70,6 +70,7 @@ class CameraActivity : ComponentActivity() {
     private var portraitFocusSelected = false
     private var portraitApertureLabel = "f/2.8"
     private var hardwarePortraitActive = false
+    private var hardwareBokehBlocked = false
     private var photochromEnabled = false
     private var faceBeautyEnabled = false
     private lateinit var faceBeautyOverlay: ImageView
@@ -157,7 +158,14 @@ class CameraActivity : ComponentActivity() {
         })
         topBar.addView(topControl("✧") {
             faceBeautyEnabled = !faceBeautyEnabled
-            if (faceBeautyEnabled) portraitEnabled = false
+            if (faceBeautyEnabled) {
+                portraitEnabled = false
+                hardwareBokehBlocked = false
+                if (currentMode == "PORTRAIT") {
+                    currentMode = "PHOTO"
+                    portraitSettingsScroll?.visibility = View.GONE
+                }
+            }
             faceBeautyOverlay.visibility = View.GONE
             updatePortraitToggle()
             startCamera()
@@ -469,6 +477,7 @@ class CameraActivity : ComponentActivity() {
         }
         portraitToggleButton = smallButton("TURN PORTRAIT ON") {
             portraitEnabled = !portraitEnabled
+            if (!portraitEnabled) hardwareBokehBlocked = false
             portraitOverlay.visibility = View.GONE
             updatePortraitToggle()
             portraitStatus?.text = if (portraitEnabled) "Portrait Bokeh requested • Checking hardware support…" else "Portrait Bokeh OFF • Standard camera preview"
@@ -514,9 +523,8 @@ class CameraActivity : ComponentActivity() {
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setJpegQuality(98)
                     .setFlashMode(flashMode)
-                Camera2Interop.Extender(captureBuilder).setCaptureRequestOption(
-                    CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON
-                )
+                // Leave still-capture AE/flash coordination to CameraX. Forcing AE here
+                // can conflict with some OEM camera extension capture sessions.
                 imageCapture = captureBuilder.build()
 
                 val executor = ContextCompat.getMainExecutor(this)
@@ -524,7 +532,7 @@ class CameraActivity : ComponentActivity() {
                 extensionsFuture.addListener({
                     try {
                         val extensions = extensionsFuture.get()
-                        val useBokeh = portraitEnabled &&
+                        val useBokeh = portraitEnabled && !hardwareBokehBlocked &&
                             extensions.isExtensionAvailable(baseSelector, ExtensionMode.BOKEH)
                         hardwarePortraitActive = useBokeh
                         val activeSelector = if (useBokeh) {
@@ -714,7 +722,7 @@ class CameraActivity : ComponentActivity() {
         }
     }
 
-    private fun takePhoto() {
+    private fun takePhoto(retryWithoutHardwareBokeh: Boolean = true) {
         val capture = imageCapture ?: return Toast.makeText(this, "Camera is starting", Toast.LENGTH_SHORT).show()
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "GhostDSLR_Camera_${System.currentTimeMillis()}.jpg")
@@ -738,7 +746,16 @@ class CameraActivity : ComponentActivity() {
                     }
                 }
                 override fun onError(exception: ImageCaptureException) {
-                    Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
+                    if (hardwarePortraitActive && retryWithoutHardwareBokeh) {
+                        hardwareBokehBlocked = true
+                        hardwarePortraitActive = false
+                        portraitStatus?.text = "Hardware Bokeh capture unavailable • switching to software portrait"
+                        Toast.makeText(this@CameraActivity, "Hardware portrait capture failed. Retrying with software portrait…", Toast.LENGTH_LONG).show()
+                        startCamera()
+                        mainHandler.postDelayed({ takePhoto(retryWithoutHardwareBokeh = false) }, 1200L)
+                    } else {
+                        Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message ?: exception.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                    }
                 }
             })
     }
