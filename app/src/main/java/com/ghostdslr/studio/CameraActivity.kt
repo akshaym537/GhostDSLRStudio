@@ -372,17 +372,13 @@ class CameraActivity : ComponentActivity() {
         portraitStatus = label("Portrait mode is checking camera support…")
         aiPanel.addView(portraitStatus)
         aiPanel.addView(label("BLUR CONTROL • AUTO or MANUAL"))
-        val blurModeButton = smallButton("AUTO BLUR • ON") { }
-        aiPanel.addView(blurModeButton)
-        blurModeButton.setOnClickListener {
-            portraitBlurAutomatic = !portraitBlurAutomatic
-            blurModeButton.text = if (portraitBlurAutomatic) "AUTO BLUR • ON" else "MANUAL BLUR • ON"
-            blurSlider.isEnabled = !portraitBlurAutomatic
-            blurValue.text = if (portraitBlurAutomatic) "Automatic blur • strength selected from detected subject coverage" else "Manual blur strength: $portraitBlurStrength/20"
-        }
-        val blurValue = label("Blur strength: 12/20 • Aperture look: f/2.8")
+        val blurValue = label("Automatic blur • strength selected from detected subject coverage")
         aiPanel.addView(blurValue)
-        val blurSlider = SeekBar(this).apply { max = 20; progress = portraitBlurStrength; isEnabled = !portraitBlurAutomatic }
+        val blurSlider = SeekBar(this).apply {
+            max = 20
+            progress = portraitBlurStrength
+            isEnabled = !portraitBlurAutomatic
+        }
         blurSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 portraitBlurStrength = progress.coerceIn(1, 20)
@@ -394,12 +390,26 @@ class CameraActivity : ComponentActivity() {
                     portraitBlurStrength <= 16 -> "f/2"
                     else -> "f/1.4"
                 }
-                if (!portraitBlurAutomatic) blurValue.text = "Manual blur strength: $portraitBlurStrength/20 • Aperture look: $portraitApertureLabel"
+                if (!portraitBlurAutomatic) {
+                    blurValue.text = "Manual blur strength: $portraitBlurStrength/20 • Aperture look: $portraitApertureLabel"
+                }
             }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
         })
         aiPanel.addView(blurSlider)
+        val blurModeButton = smallButton(if (portraitBlurAutomatic) "AUTO BLUR • ON" else "MANUAL BLUR • ON") { }
+        aiPanel.addView(blurModeButton)
+        blurModeButton.setOnClickListener {
+            portraitBlurAutomatic = !portraitBlurAutomatic
+            blurModeButton.text = if (portraitBlurAutomatic) "AUTO BLUR • ON" else "MANUAL BLUR • ON"
+            blurSlider.isEnabled = !portraitBlurAutomatic
+            blurValue.text = if (portraitBlurAutomatic) {
+                "Automatic blur • strength selected from detected subject coverage"
+            } else {
+                "Manual blur strength: $portraitBlurStrength/20 • Aperture look: $portraitApertureLabel"
+            }
+        }
         portraitToggleButton = smallButton("TURN PORTRAIT ON") {
             portraitEnabled = !portraitEnabled
             portraitOverlay.visibility = View.GONE
