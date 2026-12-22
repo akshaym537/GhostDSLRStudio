@@ -24,6 +24,7 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -76,6 +77,7 @@ class CameraActivity : ComponentActivity() {
     private val portraitFrameInFlight = AtomicBoolean(false)
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private var imageAnalysis: ImageAnalysis? = null
+    private var portraitSettingsScroll: ScrollView? = null
 
     private val permissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -317,7 +319,14 @@ class CameraActivity : ComponentActivity() {
         }
         root.addView(modeRail)
         root.addView(proPanel)
-        root.addView(aiPanel)
+        // Compact scroll area prevents portrait controls from squeezing the live preview.
+        portraitSettingsScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            visibility = View.GONE
+            addView(aiPanel, ScrollView.LayoutParams(-1, -2))
+        }
+        root.addView(portraitSettingsScroll, LinearLayout.LayoutParams(-1, dp(132)))
 
         photochromButton = smallButton("STYLE • NATURAL") {
             val index = photographicStyles.indexOf(photographicStyle)
@@ -434,7 +443,7 @@ class CameraActivity : ComponentActivity() {
     private fun showMode(mode: String) {
         currentMode = mode
         proPanel.visibility = if (mode == "PRO") android.view.View.VISIBLE else android.view.View.GONE
-        aiPanel.visibility = if (mode == "PORTRAIT") android.view.View.VISIBLE else android.view.View.GONE
+        portraitSettingsScroll?.visibility = if (mode == "PORTRAIT") View.VISIBLE else View.GONE
         if (mode == "PORTRAIT") {
             portraitEnabled = true
             updatePortraitToggle()
