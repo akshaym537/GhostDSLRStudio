@@ -147,6 +147,8 @@ object SelfieSegmentationEngine {
         source: Bitmap,
         blurStrength: Int = 12,
         automatic: Boolean = false,
+        focusX: Float? = null,
+        focusY: Float? = null,
         onSuccess: (Bitmap) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -174,7 +176,16 @@ object SelfieSegmentationEngine {
                         scaledMask.getPixels(maskRow, 0, source.width, 0, y, source.width, 1)
                         for (x in 0 until source.width) {
                             val confidence = (Color.alpha(maskRow[x]) / 255f).coerceIn(0f, 1f)
-                            val person = confidence * confidence * (3f - 2f * confidence)
+                            var person = confidence * confidence * (3f - 2f * confidence)
+                            if (focusX != null && focusY != null) {
+                                val dx = (x.toFloat() / source.width - focusX) * source.width
+                                val dy = (y.toFloat() / source.height - focusY) * source.height
+                                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                                val radius = minOf(source.width, source.height) * 0.24f
+                                val tapKeep = (1f - (distance / radius).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                                val smoothKeep = tapKeep * tapKeep * (3f - 2f * tapKeep)
+                                person = maxOf(person, smoothKeep)
+                            }
                             val a = inputRow[x]
                             val b = blurRow[x]
                             val inv = 1f - person
