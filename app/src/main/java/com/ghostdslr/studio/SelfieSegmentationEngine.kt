@@ -54,14 +54,7 @@ object SelfieSegmentationEngine {
                     else Bitmap.createScaledBitmap(maskBitmap, source.width, source.height, true)
                         .also { if (it !== maskBitmap) maskBitmap.recycle() }
 
-                    val small = Bitmap.createScaledBitmap(
-                        source,
-                        (source.width / (24 - blurStrength.coerceIn(1, 20))).coerceAtLeast(1),
-                        (source.height / (24 - blurStrength.coerceIn(1, 20))).coerceAtLeast(1),
-                        true
-                    )
-                    val blurred = Bitmap.createScaledBitmap(small, source.width, source.height, true)
-                    small.recycle()
+                    val blurred = createSmoothBackgroundBlur(source, blurStrength, preview = true)
 
                     val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
                     val sourceRow = IntArray(source.width)
@@ -150,12 +143,7 @@ object SelfieSegmentationEngine {
                     } else {
                         Bitmap.createScaledBitmap(maskToBitmap(mask), source.width, source.height, true)
                     }
-                    val divisor = 24 - blurStrength.coerceIn(1, 20)
-                    val smallWidth = (source.width / divisor).coerceAtLeast(1)
-                    val smallHeight = (source.height / divisor).coerceAtLeast(1)
-                    val small = Bitmap.createScaledBitmap(source, smallWidth, smallHeight, true)
-                    val blurred = Bitmap.createScaledBitmap(small, source.width, source.height, true)
-                    if (small !== blurred) small.recycle()
+                    val blurred = createSmoothBackgroundBlur(source, blurStrength, preview = false)
                     val inputRow = IntArray(source.width)
                     val blurRow = IntArray(source.width)
                     val maskRow = IntArray(source.width)
@@ -187,6 +175,70 @@ object SelfieSegmentationEngine {
                 }
             }
             .addOnFailureListener(photoProcessingExecutor) { error -> onFailure(error) }
+    }
+
+    /**
+     * Builds a smooth, lens-like background blur on a reduced working bitmap.
+     * Three box-blur passes approximate a Gaussian while keeping CPU and memory use bounded.
+     */
+    private fun createSmoothBackgroundBlur(
+        source: Bitmap,
+        strength: Int,
+        preview: Boolean
+    ): Bitmap {
+        val scaleDivisor = if (preview) 2 else 3
+        val width = (source.width / scaleDivisor).coerceAtLeast(1)
+        val height = (source.height / scaleDivisor).coerceAtLeast(1)
+        val small = Bitmap.createScaledBitmap(source, width, height, true)
+        val pixels = IntArray(width * height)
+        small.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (small !== source) small.recycle()
+
+        val radius = ((strength.coerceIn(1, 20) * (if (preview) 0.45f else 0.8f)).toInt())
+            .coerceIn(1, if (preview) 5 else 9)
+        val temp = IntArray(pixels.size)
+        repeat(3) {
+            // Horizontal box pass.
+            for (y in 0 until height) {
+                val row = y * width
+                var sr = 0L; var sg = 0L; var sb = 0L; var count = 0
+                for (x in 0 until width) {
+                    val addX = x + radius
+                    if (addX < width) {
+                        val p = pixels[row + addX]
+                        sr += Color.red(p); sg += Color.green(p); sb += Color.blue(p); count++
+                    }
+                    val removeX = x - radius - 1
+                    if (removeX >= 0) {
+                        val p = pixels[row + removeX]
+                        sr -= Color.red(p); sg -= Color.green(p); sb -= Color.blue(p); count--
+                    }
+                    val divisor = (minOf(width - 1, x + radius) - maxOf(0, x - radius) + 1).coerceAtLeast(1)
+                    temp[row + x] = Color.rgb((sr / divisor).toInt(), (sg / divisor).toInt(), (sb / divisor).toInt())
+                }
+            }
+            // Vertical box pass.
+            for (x in 0 until width) {
+                var sr = 0L; var sg = 0L; var sb = 0L
+                for (y in 0 until height) {
+                    val addY = y + radius
+                    if (addY < height) {
+                        val p = temp[addY * width + x]
+                        sr += Color.red(p); sg += Color.green(p); sb += Color.blue(p)
+                    }
+                    val removeY = y - radius - 1
+                    if (removeY >= 0) {
+                        val p = temp[removeY * width + x]
+                        sr -= Color.red(p); sg -= Color.green(p); sb -= Color.blue(p)
+                    }
+                    val divisor = (minOf(height - 1, y + radius) - maxOf(0, y - radius) + 1).coerceAtLeast(1)
+                    pixels[y * width + x] = Color.rgb((sr / divisor).toInt(), (sg / divisor).toInt(), (sb / divisor).toInt())
+                }
+            }
+        }
+        val blurredSmall = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        return Bitmap.createScaledBitmap(blurredSmall, source.width, source.height, true)
+            .also { if (it !== blurredSmall) blurredSmall.recycle() }
     }
 
     fun close() {
