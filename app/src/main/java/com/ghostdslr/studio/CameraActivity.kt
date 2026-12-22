@@ -324,7 +324,7 @@ class CameraActivity : ComponentActivity() {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             visibility = View.GONE
-            addView(aiPanel, ScrollView.LayoutParams(-1, -2))
+            addView(aiPanel, LinearLayout.LayoutParams(-1, -2))
         }
         root.addView(portraitSettingsScroll, LinearLayout.LayoutParams(-1, dp(104)))
 
