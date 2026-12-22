@@ -62,6 +62,9 @@ class CameraActivity : ComponentActivity() {
     private var portraitEnabled = false
     private var portraitBlurStrength = 12
     private var portraitBlurAutomatic = true
+    private var portraitFocusX = 0.5f
+    private var portraitFocusY = 0.5f
+    private var portraitFocusSelected = false
     private var portraitApertureLabel = "f/2.8"
     private var hardwarePortraitActive = false
     private var photochromEnabled = false
@@ -172,6 +175,13 @@ class CameraActivity : ComponentActivity() {
                     val action = FocusMeteringAction.Builder(point)
                         .setAutoCancelDuration(3, TimeUnit.SECONDS).build()
                     camera?.cameraControl?.startFocusAndMetering(action)
+                    if (currentMode == "PORTRAIT" && portraitEnabled) {
+                        portraitFocusX = (event.x / viewFinder.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        portraitFocusY = (event.y / viewFinder.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        portraitFocusSelected = true
+                        portraitStatus?.text = "PRO FOCUS • Subject selected. Capture to keep it sharp and blur the background."
+                        Toast.makeText(this, "PRO focus selected", Toast.LENGTH_SHORT).show()
+                    }
                     true
                 } else true
             }
@@ -371,6 +381,7 @@ class CameraActivity : ComponentActivity() {
         aiPanel.addView(label("Hardware Bokeh is used when supported. Otherwise, on-device person segmentation creates a blurred copy after capture."))
         portraitStatus = label("Portrait mode is checking camera support…")
         aiPanel.addView(portraitStatus)
+        aiPanel.addView(label("PRO FOCUS • Tap the subject in preview to focus it; background blur is applied on capture."))
         aiPanel.addView(label("BLUR CONTROL • AUTO or MANUAL"))
         val blurValue = label("Automatic blur • strength selected from detected subject coverage")
         aiPanel.addView(blurValue)
@@ -685,6 +696,8 @@ class CameraActivity : ComponentActivity() {
                     portraitInput,
                     blurStrength = portraitBlurStrength,
                     automatic = portraitBlurAutomatic,
+                    focusX = if (portraitFocusSelected) portraitFocusX else null,
+                    focusY = if (portraitFocusSelected) portraitFocusY else null,
                     onSuccess = { portraitBitmap ->
                         try {
                             val values = ContentValues().apply {
