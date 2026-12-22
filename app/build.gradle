@@ -29,4 +29,5 @@ dependencies {
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
     // Bundled on-device person segmentation model for portrait subject masks.
     implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
+    implementation 'com.google.mlkit:face-detection:16.1.7'
 }
