@@ -194,10 +194,13 @@ object SelfieSegmentationEngine {
         segmenter.process(InputImage.fromBitmap(source, 0))
             .addOnSuccessListener(photoProcessingExecutor) { mask ->
                 try {
-                    val scaledMask = if (mask.width == source.width && mask.height == source.height) {
-                        maskToBitmap(mask)
+                    val rawMaskBitmap = maskToBitmap(mask)
+                    val scaledMask = if (rawMaskBitmap.width == source.width &&
+                        rawMaskBitmap.height == source.height) {
+                        rawMaskBitmap
                     } else {
-                        Bitmap.createScaledBitmap(maskToBitmap(mask), source.width, source.height, true)
+                        Bitmap.createScaledBitmap(rawMaskBitmap, source.width, source.height, true)
+                            .also { rawMaskBitmap.recycle() }
                     }
                     // Expand the foreground boundary a few pixels so narrow fingers
                     // are less likely to be softened by an under-segmented mask.
