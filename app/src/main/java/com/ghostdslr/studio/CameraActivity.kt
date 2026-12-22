@@ -61,6 +61,7 @@ class CameraActivity : ComponentActivity() {
     private var portraitToggleButton: Button? = null
     private var portraitEnabled = false
     private var portraitBlurStrength = 12
+    private var portraitBlurAutomatic = true
     private var portraitApertureLabel = "f/2.8"
     private var hardwarePortraitActive = false
     private var photochromEnabled = false
@@ -366,14 +367,22 @@ class CameraActivity : ComponentActivity() {
     }
 
     private fun buildAiPanel() {
-        aiPanel.addView(label("PORTRAIT MODE • NATURAL BACKGROUND BLUR"))
+        aiPanel.addView(label("PRO PORTRAIT • DSLR BACKGROUND BLUR"))
         aiPanel.addView(label("Hardware Bokeh is used when supported. Otherwise, on-device person segmentation creates a blurred copy after capture."))
         portraitStatus = label("Portrait mode is checking camera support…")
         aiPanel.addView(portraitStatus)
-        aiPanel.addView(label("DEPTH CONTROL • Background blur"))
+        aiPanel.addView(label("BLUR CONTROL • AUTO or MANUAL"))
+        val blurModeButton = smallButton("AUTO BLUR • ON") { }
+        aiPanel.addView(blurModeButton)
+        blurModeButton.setOnClickListener {
+            portraitBlurAutomatic = !portraitBlurAutomatic
+            blurModeButton.text = if (portraitBlurAutomatic) "AUTO BLUR • ON" else "MANUAL BLUR • ON"
+            blurSlider.isEnabled = !portraitBlurAutomatic
+            blurValue.text = if (portraitBlurAutomatic) "Automatic blur • strength selected from detected subject coverage" else "Manual blur strength: $portraitBlurStrength/20"
+        }
         val blurValue = label("Blur strength: 12/20 • Aperture look: f/2.8")
         aiPanel.addView(blurValue)
-        val blurSlider = SeekBar(this).apply { max = 20; progress = portraitBlurStrength }
+        val blurSlider = SeekBar(this).apply { max = 20; progress = portraitBlurStrength; isEnabled = !portraitBlurAutomatic }
         blurSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 portraitBlurStrength = progress.coerceIn(1, 20)
@@ -385,7 +394,7 @@ class CameraActivity : ComponentActivity() {
                     portraitBlurStrength <= 16 -> "f/2"
                     else -> "f/1.4"
                 }
-                blurValue.text = "Blur strength: $portraitBlurStrength/20 • Aperture look: $portraitApertureLabel"
+                if (!portraitBlurAutomatic) blurValue.text = "Manual blur strength: $portraitBlurStrength/20 • Aperture look: $portraitApertureLabel"
             }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
@@ -665,6 +674,7 @@ class CameraActivity : ComponentActivity() {
                 SelfieSegmentationEngine.createPortraitBlur(
                     portraitInput,
                     blurStrength = portraitBlurStrength,
+                    automatic = portraitBlurAutomatic,
                     onSuccess = { portraitBitmap ->
                         try {
                             val values = ContentValues().apply {
