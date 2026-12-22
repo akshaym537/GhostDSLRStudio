@@ -404,14 +404,23 @@ class CameraActivity : ComponentActivity() {
     private fun buildProPanel() {
         proPanel.addView(label("PRO CONTROLS • Hardware-supported"))
         proPanel.addView(label("Tap on preview to focus • Exposure compensation"))
+        val exposureValue = label("Exposure compensation • 0.0 EV")
+        proPanel.addView(exposureValue)
         val exposure = SeekBar(this).apply { max = 100; progress = 50 }
         proPanel.addView(exposure)
         exposure.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val state = camera?.cameraInfo?.exposureState ?: return
                 val range = state.exposureCompensationRange
-                val index = range.lower + ((range.upper - range.lower) * progress / 100)
-                camera?.cameraControl?.setExposureCompensationIndex(index)
+                if (range.isEmpty()) {
+                    exposureValue.text = "Exposure compensation • Not supported by this camera"
+                    return
+                }
+                val index = (range.lower +
+                    ((range.upper - range.lower) * progress / 100)).coerceIn(range.lower, range.upper)
+                val ev = index * state.exposureCompensationStep.toFloat()
+                exposureValue.text = "Exposure compensation • ${if (ev > 0f) "+" else ""}${"%.1f".format(java.util.Locale.US, ev)} EV"
+                if (fromUser) camera?.cameraControl?.setExposureCompensationIndex(index)
             }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
