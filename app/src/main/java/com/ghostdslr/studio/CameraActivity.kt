@@ -180,7 +180,7 @@ class CameraActivity : ComponentActivity() {
                         portraitFocusY = (event.y / viewFinder.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                         portraitFocusSelected = true
                         portraitStatus?.text = "PRO FOCUS • Subject selected. Capture to keep it sharp and blur the background."
-                        Toast.makeText(this, "PRO focus selected", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@CameraActivity, "PRO focus selected", Toast.LENGTH_SHORT).show()
                     }
                     true
                 } else true
