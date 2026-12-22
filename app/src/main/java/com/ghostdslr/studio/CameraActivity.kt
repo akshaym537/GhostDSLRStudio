@@ -70,7 +70,7 @@ class CameraActivity : ComponentActivity() {
     private var portraitFocusSelected = false
     private var portraitApertureLabel = "f/2.8"
     private var hardwarePortraitActive = false
-    private var hardwareBokehBlocked = false
+    private var hardwareBokehBlocked = true
     private var photochromEnabled = false
     private var faceBeautyEnabled = false
     private lateinit var faceBeautyOverlay: ImageView
@@ -514,11 +514,9 @@ class CameraActivity : ComponentActivity() {
                 val baseSelector = cameraSelector
                 // Keep camera exposure automatic so changing light is compensated by the camera,
                 // without applying a brightness filter or altering the saved image afterwards.
-                val previewBuilder = Preview.Builder()
-                Camera2Interop.Extender(previewBuilder).setCaptureRequestOption(
-                    CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON
-                )
-                val preview = previewBuilder.build().also { it.setSurfaceProvider(viewFinder.surfaceProvider) }
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(viewFinder.surfaceProvider)
+                }
                 val captureBuilder = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setJpegQuality(98)
@@ -754,7 +752,7 @@ class CameraActivity : ComponentActivity() {
                         startCamera()
                         mainHandler.postDelayed({ takePhoto(retryWithoutHardwareBokeh = false) }, 1200L)
                     } else {
-                        Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message ?: exception.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@CameraActivity, "Capture failed (code ${exception.imageCaptureError}): ${exception.message ?: exception.cause?.message ?: exception.javaClass.simpleName}", Toast.LENGTH_LONG).show()
                     }
                 }
             })
