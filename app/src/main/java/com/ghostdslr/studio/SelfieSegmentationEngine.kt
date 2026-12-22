@@ -37,6 +37,7 @@ object SelfieSegmentationEngine {
     fun createLivePortraitFrame(
         source: Bitmap,
         blurStrength: Int = 12,
+        automatic: Boolean = false,
         callbackExecutor: Executor,
         onSuccess: (Bitmap) -> Unit,
         onFailure: (Exception) -> Unit
@@ -54,7 +55,8 @@ object SelfieSegmentationEngine {
                     else Bitmap.createScaledBitmap(maskBitmap, source.width, source.height, true)
                         .also { if (it !== maskBitmap) maskBitmap.recycle() }
 
-                    val blurred = createSmoothBackgroundBlur(source, blurStrength, preview = true)
+                    val effectiveStrength = if (automatic) automaticBlurStrength(mask) else blurStrength
+                    val blurred = createSmoothBackgroundBlur(source, effectiveStrength, preview = true)
 
                     val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
                     val sourceRow = IntArray(source.width)
@@ -108,6 +110,22 @@ object SelfieSegmentationEngine {
             .addOnFailureListener { error -> onFailure(error) }
     }
 
+    /** Chooses a restrained blur strength from the detected subject coverage. */
+    private fun automaticBlurStrength(mask: SegmentationMask): Int {
+        val buffer = mask.buffer
+        buffer.rewind()
+        var total = 0.0
+        val count = mask.width * mask.height
+        repeat(count) { total += buffer.float.coerceIn(0f, 1f).toDouble() }
+        val coverage = if (count == 0) 0.25 else total / count
+        return when {
+            coverage > 0.62 -> 9
+            coverage > 0.38 -> 12
+            coverage > 0.18 -> 15
+            else -> 17
+        }
+    }
+
     private fun maskToBitmap(mask: SegmentationMask): Bitmap {
         val width = mask.width
         val height = mask.height
@@ -128,6 +146,7 @@ object SelfieSegmentationEngine {
     fun createPortraitBlur(
         source: Bitmap,
         blurStrength: Int = 12,
+        automatic: Boolean = false,
         onSuccess: (Bitmap) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
@@ -143,7 +162,8 @@ object SelfieSegmentationEngine {
                     } else {
                         Bitmap.createScaledBitmap(maskToBitmap(mask), source.width, source.height, true)
                     }
-                    val blurred = createSmoothBackgroundBlur(source, blurStrength, preview = false)
+                    val effectiveStrength = if (automatic) automaticBlurStrength(mask) else blurStrength
+                    val blurred = createSmoothBackgroundBlur(source, effectiveStrength, preview = false)
                     val inputRow = IntArray(source.width)
                     val blurRow = IntArray(source.width)
                     val maskRow = IntArray(source.width)
